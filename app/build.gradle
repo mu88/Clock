@@ -43,10 +43,11 @@ android {
 
     buildTypes {
         release {
+            applicationIdSuffix = ".mu88"
             minifyEnabled = true
             shrinkResources = true
             debuggable = false
-            manifestPlaceholders = [appName: "@string/app_label"]
+            manifestPlaceholders = [appName: "@string/app_label_mu88"]
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.findByName("release")
             } else {

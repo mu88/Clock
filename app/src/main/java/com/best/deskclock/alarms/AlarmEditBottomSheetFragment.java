@@ -1515,14 +1515,14 @@ public class AlarmEditBottomSheetFragment extends BottomSheetDialogFragment {
             (requestKey, bundle) -> {
                 int h = bundle.getInt(MaterialTimePickerDialogFragment.BUNDLE_KEY_HOURS);
                 int m = bundle.getInt(MaterialTimePickerDialogFragment.BUNDLE_KEY_MINUTES);
-                applyTime(h, m, false);
+                onTimePicked(h, m);
             });
 
         childFragmentManager.setFragmentResultListener(SpinnerTimePickerDialogFragment.REQUEST_KEY, this,
             (requestKey, bundle) -> {
                 int h = bundle.getInt(SpinnerTimePickerDialogFragment.BUNDLE_KEY_HOURS);
                 int m = bundle.getInt(SpinnerTimePickerDialogFragment.BUNDLE_KEY_MINUTES);
-                applyTime(h, m, false);
+                onTimePicked(h, m);
             });
 
         childFragmentManager.setFragmentResultListener(AlarmDelayPickerDialogFragment.REQUEST_KEY, this,
@@ -1722,6 +1722,16 @@ public class AlarmEditBottomSheetFragment extends BottomSheetDialogFragment {
             mAlarmLockButtonGroup = mAlarmLockView.findViewById(R.id.alarm_lock_button_group);
             mLockDuplicateButton = mAlarmLockView.findViewById(R.id.lock_duplicate_button);
             mLockPreviewButton = mAlarmLockView.findViewById(R.id.lock_preview_button);
+        }
+    }
+
+    private void onTimePicked(int hour, int minute) {
+        if (!mIsNewAlarm && mAlarm.enabled && mAlarm.daysOfWeek.isRepeating() && mOriginalAlarm.daysOfWeek.isRepeating()) {
+            mActiveDialog = AlarmTimeClickHandler.showTimeEditScope(requireContext(),
+                () -> mAlarmUpdateHandler.asyncOverrideNextOccurrenceTime(mAlarm.id, hour, minute),
+                () -> applyTime(hour, minute, false));
+        } else {
+            applyTime(hour, minute, false);
         }
     }
 

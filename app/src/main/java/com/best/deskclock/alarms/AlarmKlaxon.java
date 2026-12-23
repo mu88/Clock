@@ -15,6 +15,7 @@ import androidx.annotation.NonNull;
 
 import com.best.deskclock.DeskClockApplication;
 import com.best.deskclock.base.AppExecutors;
+import com.best.deskclock.provider.Alarm;
 import com.best.deskclock.provider.AlarmInstance;
 import com.best.deskclock.ringtone.AsyncRingtonePlayer;
 import com.best.deskclock.ringtone.RingtonePlayer;
@@ -106,12 +107,18 @@ public final class AlarmKlaxon {
         if (isRingtoneSilent) {
             LogUtils.i("Playing silent ringtone for alarm");
         } else {
+            // The instance contains the resolved URI; the alarm still holds the configured mode.
+            Alarm alarm = alarmInstance.mAlarmId == null
+                ? null : Alarm.getAlarm(appContext.getContentResolver(), alarmInstance.mAlarmId);
+            boolean shuffleCustomRingtones = alarm != null && alarm.alert != null && RingtoneUtils.isRandomCustomRingtone(alarm.alert);
+
             // Crescendo duration always in milliseconds
             final int crescendoDuration = (int) (alarmInstance.mCrescendoDuration * DateUtils.SECOND_IN_MILLIS);
             if (DeviceUtils.isUserUnlocked(appContext) && config.isAdvancedAudio) {
                 LogUtils.v("AlarmKlaxon.start() with ExoPlayer");
 
-                instance.getRingtonePlayer(config.ringtonePlayerConfig()).play(alarmInstance.mRingtone, crescendoDuration);
+                instance.getRingtonePlayer(config.ringtonePlayerConfig())
+                    .play(alarmInstance.mRingtone, crescendoDuration, shuffleCustomRingtones);
             } else {
                 LogUtils.v("AlarmKlaxon.start() with MediaPlayer");
 
@@ -128,7 +135,7 @@ public final class AlarmKlaxon {
                     }
                 }
 
-                instance.getAsyncRingtonePlayer().play(alarmInstance.mRingtone, crescendoDuration);
+                instance.getAsyncRingtonePlayer().play(alarmInstance.mRingtone, crescendoDuration, shuffleCustomRingtones);
             }
 
             LogUtils.i("AlarmKlaxon URI: " + alarmInstance.mRingtone);

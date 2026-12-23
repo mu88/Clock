@@ -13,6 +13,7 @@
 
     <!-- Label shown on launcher icon -->
     <string name="app_label">Clock</string>
+    <string name="app_label_mu88" translatable="false">Clock mu88</string>
     <!-- Default label to display for an alarm -->
     <string name="default_label">Alarm</string>
     <!-- Label "Default" -->
@@ -373,6 +374,12 @@
     <string name="alarm_is_dismissed_and_deleted"><xliff:g example="14:20" id="alarm_time">%s</xliff:g> alarm dismissed and deleted</string>
     <!-- String that represents that the user has successfully created an alarm through a voice action. [CHAR LIMIT=NONE] -->
     <string name="alarm_is_set">Alarm is set for <xliff:g example="14:20" id="alarm_time">%s</xliff:g></string>
+    <string name="alarm_time_edit_scope">Change alarm time for</string>
+    <string name="alarm_time_edit_only_next">Only the next alarm</string>
+    <string name="alarm_time_edit_permanent">All future alarms</string>
+    <string name="alarm_time_override_no_occurrence">There is no upcoming occurrence to change.</string>
+    <string name="alarm_time_override_in_past">That time has already passed on the scheduled day.</string>
+    <string name="alarm_time_override_unavailable">That time is unavailable on the scheduled day.</string>
     <!-- String that represents that the user attempted to dismiss an alarm that is more than 24 hours away.
           %s represents the time of the alarm (e.g. 15:39)
           [CHAR LIMIT=NONE]

@@ -21,7 +21,7 @@ public interface PlaybackDelegate {
      * @return {@code true} if a {@link #adjustVolume volume adjustment} should be scheduled.
      * {@code false} otherwise.
      */
-    boolean play(@NonNull Context context, @NonNull Uri ringtoneUri, long crescendoDuration);
+    boolean play(@NonNull Context context, @NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones);
 
     /**
      * Stop any ongoing ringtone playback.

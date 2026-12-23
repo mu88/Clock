@@ -2,7 +2,6 @@
 
 package com.best.deskclock.ringtone;
 
-import static androidx.media3.common.Player.REPEAT_MODE_ONE;
 import static com.best.deskclock.utils.RingtoneUtils.IN_CALL_VOLUME;
 
 import android.content.Context;
@@ -71,6 +70,7 @@ public final class RingtonePlayer {
     private final Context mContext;
     private Config mConfig;
     private ExoPlayer mExoPlayer;
+    private Uri mRandomCustomRingtoneUri;
     private final AudioManager mAudioManager;
     private AudioDeviceCallback mAudioDeviceCallback;
 
@@ -122,17 +122,35 @@ public final class RingtonePlayer {
     private final Player.Listener mPlayerListener = new Player.Listener() {
         @Override
         public void onPlaybackStateChanged(int state) {
+            if (mExoPlayer == null) {
+                return;
+            }
+
             if (state == Player.STATE_READY) {
                 mExoPlayer.play();
 
                 if (RingtoneUtils.isInTelephoneCall(mAudioManager)) {
                     mExoPlayer.setVolume(IN_CALL_VOLUME);
                 } else if (mCrescendoDuration > 0) {
-                    mCrescendoStopTime = Utils.currentTimeMillis() + mCrescendoDuration;
-                    mExoPlayer.setVolume(0f);
+                    if (mRandomCustomRingtoneUri == null || mCrescendoStopTime == 0) {
+                        mCrescendoStopTime = Utils.currentTimeMillis() + mCrescendoDuration;
+                        mExoPlayer.setVolume(0f);
+                    }
+                    if (mRandomCustomRingtoneUri != null) {
+                        mVolumeHandler.removeCallbacks(mVolumeAdjustmentRunnable);
+                    }
                     mVolumeHandler.post(mVolumeAdjustmentRunnable);
                 } else {
                     mExoPlayer.setVolume(1f);
+                }
+            } else if (state == Player.STATE_ENDED && mRandomCustomRingtoneUri != null) {
+                Uri nextUri = RingtoneUtils.getRandomCustomRingtoneUri(mRandomCustomRingtoneUri);
+                if (nextUri.equals(mRandomCustomRingtoneUri)) {
+                    mExoPlayer.seekToDefaultPosition();
+                } else {
+                    mRandomCustomRingtoneUri = nextUri;
+                    setRingtone(nextUri);
+                    mExoPlayer.prepare();
                 }
             }
         }
@@ -165,6 +183,11 @@ public final class RingtonePlayer {
      * </ul>
      */
     public void play(@NonNull Uri ringtoneUri, long crescendoDuration) {
+        play(ringtoneUri, crescendoDuration, false);
+    }
+
+    /** Plays a ringtone, optionally choosing another custom tone at the end of each track. */
+    public void play(@NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
         if (mExoPlayer != null) {
             stopSystemMediaVolumeCrescendo();
             stop();
@@ -213,19 +236,9 @@ public final class RingtonePlayer {
             ringtoneUri = RingtoneUtils.getInCallRingtoneUri(mContext);
         }
 
-        if (RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI.equals(ringtoneUri)) {
-            ringtoneUri = RingtoneManager.getActualDefaultRingtoneUri(mContext, RingtoneManager.TYPE_ALARM);
-        }
-
-        if (ringtoneUri == null || !RingtoneUtils.isRingtoneUriReadable(mContext, ringtoneUri)) {
-            ringtoneUri = RingtoneUtils.getFallbackRingtoneUri(mContext);
-        }
-
-        LOGGER.d("RingtonePlayer - Playing ringtone URI: " + ringtoneUri);
-
-        mExoPlayer.setMediaItem(MediaItem.fromUri(ringtoneUri));
-
-        mExoPlayer.setRepeatMode(REPEAT_MODE_ONE);
+        mRandomCustomRingtoneUri = shuffleCustomRingtones && !inCall ? ringtoneUri : null;
+        mExoPlayer.setRepeatMode(mRandomCustomRingtoneUri == null ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+        setRingtone(ringtoneUri);
 
         if (preferredDevice == null) {
             preferredDevice = findSpeakerDevice(mAudioManager);
@@ -241,6 +254,19 @@ public final class RingtonePlayer {
         mExoPlayer.prepare();
     }
 
+    private void setRingtone(@Nullable Uri ringtoneUri) {
+        if (RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI.equals(ringtoneUri)) {
+            ringtoneUri = RingtoneManager.getActualDefaultRingtoneUri(mContext, RingtoneManager.TYPE_ALARM);
+        }
+
+        if (ringtoneUri == null || !RingtoneUtils.isRingtoneUriReadable(mContext, ringtoneUri)) {
+            ringtoneUri = RingtoneUtils.getFallbackRingtoneUri(mContext);
+        }
+
+        LOGGER.d("RingtonePlayer - Playing ringtone URI: " + ringtoneUri);
+        mExoPlayer.setMediaItem(MediaItem.fromUri(ringtoneUri));
+    }
+
     /**
      * Stops ringtone playback, restores previous media volume if it was modified,
      * removes ExoPlayer listeners and callbacks, and unregisters the audio device callback.
@@ -251,6 +277,7 @@ public final class RingtonePlayer {
     public void stop() {
         stopSystemMediaVolumeCrescendo();
 
+        mRandomCustomRingtoneUri = null;
         if (mExoPlayer != null) {
             mExoPlayer.stop();
             mExoPlayer.removeListener(mPlayerListener);

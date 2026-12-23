@@ -71,7 +71,8 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         MISSED_ALARM_REPEAT_LIMIT,
         CRESCENDO_DURATION,
         ALARM_VOLUME,
-        TIMEZONE
+        TIMEZONE,
+        ORIGINAL_OCCURRENCE_DATE
     };
 
     /**
@@ -99,8 +100,9 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
     private static final int CRESCENDO_DURATION_INDEX = 18;
     private static final int ALARM_VOLUME_INDEX = 19;
     private static final int TIMEZONE_INDEX = 20;
+    private static final int ORIGINAL_OCCURRENCE_DATE_INDEX = 21;
 
-    private static final int COLUMN_COUNT = TIMEZONE_INDEX + 1;
+    private static final int COLUMN_COUNT = ORIGINAL_OCCURRENCE_DATE_INDEX + 1;
     // Public fields
     public long mId;
     public int mYear;
@@ -124,6 +126,8 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
     // Alarm volume level in steps; not a percentage
     public int mAlarmVolume;
     public String mTimeZone;
+    @Nullable
+    private Integer mOriginalOccurrenceDate;
 
     public AlarmInstance(@NonNull Calendar calendar, @NonNull Long alarmId) {
         this(calendar);
@@ -171,6 +175,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         this.mCrescendoDuration = instance.mCrescendoDuration;
         this.mAlarmVolume = instance.mAlarmVolume;
         this.mTimeZone = instance.mTimeZone;
+        this.mOriginalOccurrenceDate = instance.mOriginalOccurrenceDate;
     }
 
     public AlarmInstance(@NonNull Cursor c, boolean joinedTable) {
@@ -212,6 +217,9 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
             mCrescendoDuration = c.getInt(CRESCENDO_DURATION_INDEX);
             mAlarmVolume = c.getInt(ALARM_VOLUME_INDEX);
             mTimeZone = c.getString(TIMEZONE_INDEX);
+            if (!c.isNull(ORIGINAL_OCCURRENCE_DATE_INDEX)) {
+                mOriginalOccurrenceDate = c.getInt(ORIGINAL_OCCURRENCE_DATE_INDEX);
+            }
         }
         if (c.isNull(RINGTONE_INDEX)) {
             // Should we be saving this with the current ringtone or leave it null
@@ -260,6 +268,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         values.put(CRESCENDO_DURATION, mCrescendoDuration);
         values.put(ALARM_VOLUME, mAlarmVolume);
         values.put(TIMEZONE, mTimeZone);
+        values.put(ORIGINAL_OCCURRENCE_DATE, mOriginalOccurrenceDate);
 
         return values;
     }
@@ -329,6 +338,19 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
             }
         }
         return nextAlarm;
+    }
+
+    @Nullable
+    public static AlarmInstance getNextPendingOccurrence(@NonNull ContentResolver cr, long alarmId, @NonNull Calendar now) {
+        String selection = ALARM_ID + "=? AND " + ALARM_STATE + "<=?";
+        AlarmInstance next = null;
+        for (AlarmInstance instance : getInstances(cr, selection, String.valueOf(alarmId), String.valueOf(NOTIFICATION_STATE))) {
+            Calendar time = instance.getAlarmTime();
+            if (time.after(now) && (next == null || time.before(next.getAlarmTime()))) {
+                next = instance;
+            }
+        }
+        return next;
     }
 
     /**
@@ -532,6 +554,39 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         mHour = calendar.get(Calendar.HOUR_OF_DAY);
         mMinute = calendar.get(Calendar.MINUTE);
         mTimeZone = calendar.getTimeZone().getID();
+    }
+
+    public boolean hasTimeOverride() {
+        return mOriginalOccurrenceDate != null;
+    }
+
+    public void overrideTime(@NonNull Calendar time) {
+        if (mOriginalOccurrenceDate == null) {
+            // Store the local date as YYYYMMDD, independently of the firing time and any snoozes.
+            mOriginalOccurrenceDate = occurrenceDate(getAlarmTime());
+        }
+        mHour = time.get(Calendar.HOUR_OF_DAY);
+        mMinute = time.get(Calendar.MINUTE);
+    }
+
+    public boolean overridesOccurrenceOn(@NonNull Calendar time) {
+        return mOriginalOccurrenceDate != null && mOriginalOccurrenceDate == occurrenceDate(time);
+    }
+
+    @Nullable
+    public Calendar getEndOfOriginalOccurrenceDay(@NonNull TimeZone timeZone) {
+        if (mOriginalOccurrenceDate == null) {
+            return null;
+        }
+        int date = mOriginalOccurrenceDate;
+        Calendar endOfDay = Calendar.getInstance(timeZone);
+        endOfDay.clear();
+        endOfDay.set(date / 10000, date / 100 % 100 - 1, date % 100, 23, 59, 59);
+        return endOfDay;
+    }
+
+    private static int occurrenceDate(@NonNull Calendar time) {
+        return time.get(Calendar.YEAR) * 10000 + (time.get(Calendar.MONTH) + 1) * 100 + time.get(Calendar.DAY_OF_MONTH);
     }
 
     /**

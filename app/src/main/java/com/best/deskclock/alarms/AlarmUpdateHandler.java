@@ -13,6 +13,7 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -214,6 +215,48 @@ public final class AlarmUpdateHandler {
                 );
             }
 
+        });
+    }
+
+    public void asyncOverrideNextOccurrenceTime(long alarmId, int hour, int minute) {
+        AppExecutors.getDiskIO().execute(() -> {
+            ContentResolver cr = mAppContext.getContentResolver();
+            Alarm alarm = Alarm.getAlarm(cr, alarmId);
+            Calendar now = Calendar.getInstance();
+            now.setTimeInMillis(Utils.currentTimeMillis());
+            AlarmInstance next = alarm != null && alarm.enabled && alarm.daysOfWeek.isRepeating()
+                ? AlarmInstance.getNextPendingOccurrence(cr, alarmId, now) : null;
+
+            if (next == null) {
+                showTimeOverrideError(R.string.alarm_time_override_no_occurrence);
+                return;
+            }
+
+            Calendar time = next.getAlarmTime();
+            time.set(Calendar.HOUR_OF_DAY, hour);
+            time.set(Calendar.MINUTE, minute);
+            long timeInMillis = time.getTimeInMillis();
+            if (timeInMillis <= Utils.currentTimeMillis()) {
+                showTimeOverrideError(R.string.alarm_time_override_in_past);
+                return;
+            }
+            if (time.get(Calendar.DAY_OF_MONTH) != next.mDay) {
+                showTimeOverrideError(R.string.alarm_time_override_unavailable);
+                return;
+            }
+
+            AlarmStateManager.overrideNextOccurrenceTime(mAppContext, mPrefs, next, time);
+            if (mSnackbarAnchor != null) {
+                AppExecutors.getMainThread().post(() ->
+                    AlarmUtils.popAlarmSetSnackbar(mSnackbarAnchor, mFont, timeInMillis));
+            }
+        });
+    }
+
+    private void showTimeOverrideError(int message) {
+        AppExecutors.getMainThread().post(() -> {
+            Context localizedContext = Utils.getLocalizedContext(mAppContext, SettingsDAO.getLanguageCode(mPrefs));
+            Toast.makeText(localizedContext, message, Toast.LENGTH_SHORT).show();
         });
     }
 

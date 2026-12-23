@@ -16,6 +16,7 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.FragmentManager;
 
@@ -32,6 +33,7 @@ import com.best.deskclock.uicomponents.CustomTooltip;
 import com.best.deskclock.uidata.UiConfig;
 import com.best.deskclock.utils.LogUtils;
 import com.best.deskclock.utils.Utils;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.Calendar;
 import java.util.Locale;
@@ -250,8 +252,33 @@ public final class AlarmTimeClickHandler {
                 })
             );
         } else {
-            updateExistingAlarm(hour, minute, false);
+            Alarm alarm = mSelectedAlarm;
+            mSelectedAlarm = null;
+            if (alarm.enabled && alarm.daysOfWeek.isRepeating()) {
+                showTimeEditScope(mContext,
+                    () -> mAlarmUpdateHandler.asyncOverrideNextOccurrenceTime(alarm.id, hour, minute),
+                    () -> updateExistingAlarm(alarm, hour, minute, false));
+            } else {
+                updateExistingAlarm(alarm, hour, minute, false);
+            }
         }
+    }
+
+    static AlertDialog showTimeEditScope(@NonNull Context context, @NonNull Runnable onlyNext, @NonNull Runnable permanent) {
+        return new MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.alarm_time_edit_scope)
+            .setItems(new CharSequence[]{
+                context.getText(R.string.alarm_time_edit_only_next),
+                context.getText(R.string.alarm_time_edit_permanent)
+            }, (dialog, choice) -> {
+                if (choice == 0) {
+                    onlyNext.run();
+                } else {
+                    permanent.run();
+                }
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     public void setAlarmWithDelay(int hour, int minute) {
@@ -277,19 +304,21 @@ public final class AlarmTimeClickHandler {
                 })
             );
         } else {
-            updateExistingAlarm(h, m, true);
+            Alarm alarm = mSelectedAlarm;
+            mSelectedAlarm = null;
+            updateExistingAlarm(alarm, h, m, true);
         }
     }
 
-    private void updateExistingAlarm(int hour, int minute, boolean isFromDelay) {
-        mSelectedAlarm.hour = hour;
-        mSelectedAlarm.minutes = minute;
+    private void updateExistingAlarm(@NonNull Alarm alarm, int hour, int minute, boolean isFromDelay) {
+        alarm.hour = hour;
+        alarm.minutes = minute;
 
         if (isFromDelay) {
-            mSelectedAlarm.daysOfWeek = Weekdays.fromBits(0);
+            alarm.daysOfWeek = Weekdays.fromBits(0);
         }
 
-        Calendar currentCalendar = Calendar.getInstance(mSelectedAlarm.getTimeZone());
+        Calendar currentCalendar = Calendar.getInstance(alarm.getTimeZone());
 
         // Necessary when an existing alarm has been created in the past, and it is not enabled.
         // Even if the date is not specified, it is saved in AlarmInstance; we need to make
@@ -297,20 +326,19 @@ public final class AlarmTimeClickHandler {
         // to the current date (an alarm cannot be scheduled in the past).
         // This is due to the change in the code made with commit : 6ac23cf.
         // Fix https://github.com/BlackyHawky/Clock/issues/299
-        boolean mustResetDate = mSelectedAlarm.isDateInThePast() || (isFromDelay && mSelectedAlarm.isSpecifiedDate());
+        boolean mustResetDate = alarm.isDateInThePast() || (isFromDelay && alarm.isSpecifiedDate());
 
         if (mustResetDate) {
-            mSelectedAlarm.year = currentCalendar.get(Calendar.YEAR);
-            mSelectedAlarm.month = currentCalendar.get(Calendar.MONTH);
-            mSelectedAlarm.day = currentCalendar.get(Calendar.DAY_OF_MONTH);
+            alarm.year = currentCalendar.get(Calendar.YEAR);
+            alarm.month = currentCalendar.get(Calendar.MONTH);
+            alarm.day = currentCalendar.get(Calendar.DAY_OF_MONTH);
         }
 
-        mSelectedAlarm.enabled = true;
+        alarm.enabled = true;
 
-        AlarmVisualCache.invalidate(mSelectedAlarm.id);
+        AlarmVisualCache.invalidate(alarm.id);
 
-        mAlarmUpdateHandler.asyncUpdateAlarm(mSelectedAlarm, true, false);
-        mSelectedAlarm = null;
+        mAlarmUpdateHandler.asyncUpdateAlarm(alarm, true, false);
     }
 
     @SuppressWarnings("unused")

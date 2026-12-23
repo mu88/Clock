@@ -105,6 +105,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
 
     // Extra key to set the desired state change.
     public static final String ALARM_STATE_EXTRA = "intent.extra.alarm.state";
+    private static final String ALARM_TIME_OVERRIDE_EXTRA = "intent.extra.alarm.time_override";
 
     // Extra key to indicate the state change was launched from a notification.
     public static final String FROM_NOTIFICATION_EXTRA = "intent.extra.from.notification";
@@ -261,8 +262,13 @@ public final class AlarmStateManager extends BroadcastReceiver {
             }
         } else {
             AlarmInstance nextRepeatedInstance;
+            Calendar originalOccurrenceDayEnd = instance.getEndOfOriginalOccurrenceDay(alarm.getTimeZone());
 
-            if (SettingsDAO.isDismissButtonDisplayedWhenAlarmEnabled(prefs)) {
+            if (originalOccurrenceDayEnd != null) {
+                // The override consumes the entire original occurrence, even if it rang early or was snoozed past midnight.
+                Calendar now = getCurrentTime();
+                nextRepeatedInstance = alarm.createInstanceAfter(now.after(originalOccurrenceDayEnd) ? now : originalOccurrenceDayEnd);
+            } else if (SettingsDAO.isDismissButtonDisplayedWhenAlarmEnabled(prefs)) {
                 // If the Dismiss button is permanently displayed, create the next instance only from the current instance.
                 nextRepeatedInstance = alarm.createInstanceAfter(instance.getAlarmTime());
             } else {
@@ -276,8 +282,17 @@ public final class AlarmStateManager extends BroadcastReceiver {
                 }
             }
 
+            // An older missed instance can advance the parent while retiring. Keep any existing override for that slot.
+            Calendar nextAlarmTime = nextRepeatedInstance.getAlarmTime();
+            for (AlarmInstance existingInstance : AlarmInstance.getInstancesByAlarmId(cr, alarm.id)) {
+                if (existingInstance.mAlarmState != AlarmInstance.DISMISSED_STATE
+                    && existingInstance.overridesOccurrenceOn(nextAlarmTime)) {
+                    return;
+                }
+            }
+
             SimpleDateFormat logFormat = new SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US);
-            String logTime = logFormat.format(nextRepeatedInstance.getAlarmTime().getTime());
+            String logTime = logFormat.format(nextAlarmTime.getTime());
 
             LogUtils.i("Creating new instance for repeating alarm " + alarm.id + " at " + logTime);
 
@@ -681,8 +696,10 @@ public final class AlarmStateManager extends BroadcastReceiver {
                                                      @NonNull AlarmInstance instance, boolean showToast) {
 
         final boolean wasPreDismissed = instance.mAlarmState == AlarmInstance.PREDISMISSED_STATE;
+        final boolean wasMissedWithTimeOverride = instance.mAlarmState == AlarmInstance.MISSED_STATE
+            && instance.hasTimeOverride();
         LogUtils.i("Deleting instance " + instance.mId
-            + (wasPreDismissed ? " without updating parent alarm." : " and updating parent alarm."));
+            + (wasPreDismissed || wasMissedWithTimeOverride ? " without updating parent alarm." : " and updating parent alarm."));
 
         // Stop alarm if this instance is firing it; a single vibration will be performed if enabled in settings
         // to indicate that the alarm is correctly dismissed.
@@ -711,9 +728,8 @@ public final class AlarmStateManager extends BroadcastReceiver {
         }
 
         // Pre-dismissed instances reschedule their parent when they enter PREDISMISSED_STATE.
-        // When their original firing time arrives, only retire the skipped instance. Rescheduling
-        // again can recreate the already skipped next occurrence as a normal active instance.
-        if (instance.mAlarmId != null && !wasPreDismissed) {
+        // A missed override also advanced the series when it entered MISSED_STATE.
+        if (instance.mAlarmId != null && !wasPreDismissed && !wasMissedWithTimeOverride) {
             updateParentAlarm(context, prefs, instance);
         }
 
@@ -775,6 +791,17 @@ public final class AlarmStateManager extends BroadcastReceiver {
         AlarmNotifications.clearNotification(context, instance);
         cancelScheduledInstanceStateChange(context, prefs, instance);
         setDismissState(context, prefs, instance);
+    }
+
+    static void overrideNextOccurrenceTime(@NonNull Context context, @NonNull SharedPreferences prefs,
+                                           @NonNull AlarmInstance instance, @NonNull Calendar time) {
+        AlarmInstance previousInstance = new AlarmInstance(instance);
+        instance.overrideTime(time);
+        instance.updateInstance(context.getContentResolver());
+        cancelScheduledInstanceStateChange(context, prefs, instance);
+        cancelPowerOffAlarm(context, previousInstance);
+        AlarmVisualCache.invalidate(instance.mAlarmId);
+        registerInstance(context, prefs, instance, true);
     }
 
     /**
@@ -850,8 +877,8 @@ public final class AlarmStateManager extends BroadcastReceiver {
                 alarm.updateAlarm(cr);
 
                 // If the hours and minutes of the instance differ from those of the parent alarm, it is a Snooze.
-                boolean wasSnoozed = alarmTime.get(Calendar.HOUR_OF_DAY) != alarm.hour
-                    || alarmTime.get(Calendar.MINUTE) != alarm.minutes;
+                boolean wasSnoozed = !instance.hasTimeOverride()
+                    && (alarmTime.get(Calendar.HOUR_OF_DAY) != alarm.hour || alarmTime.get(Calendar.MINUTE) != alarm.minutes);
 
                 if (wasSnoozed) {
                     // We explicitly restore the SNOOZE_STATE to the database.
@@ -951,6 +978,11 @@ public final class AlarmStateManager extends BroadcastReceiver {
                 LogUtils.e("Found instance without matching alarm; deleting instance %s", instance);
                 continue;
             }
+            if (instance.hasTimeOverride()) {
+                registerInstance(context, prefs, instance, false);
+                continue;
+            }
+
             final Calendar priorAlarmTime = alarm.getPreviousAlarmTime();
             final Calendar missedTTLTime = instance.getMissedTimeToLive();
             if (currentTime.before(priorAlarmTime) || currentTime.after(missedTTLTime)) {
@@ -1039,6 +1071,13 @@ public final class AlarmStateManager extends BroadcastReceiver {
             }
 
             if (alarmState >= 0) {
+                // A timer for the former time may already have queued a broadcast when the override was saved.
+                if (intent.hasCategory(ALARM_MANAGER_TAG) && (instance.hasTimeOverride() || intent.hasExtra(ALARM_TIME_OVERRIDE_EXTRA))) {
+                    if (!instance.hasTimeOverride()
+                        || intent.getLongExtra(ALARM_TIME_OVERRIDE_EXTRA, Long.MIN_VALUE) != instance.getAlarmTime().getTimeInMillis()) {
+                        return;
+                    }
+                }
                 setAlarmState(context, prefs, instance, alarmState);
             } else {
                 registerInstance(context, prefs, instance, true);
@@ -1146,6 +1185,9 @@ public final class AlarmStateManager extends BroadcastReceiver {
 
             final Intent stateChangeIntent = createStateChangeIntent(
                 context, instance, ALARM_MANAGER_TAG, newState, SettingsDAO.getGlobalIntentId(prefs));
+            if (instance.hasTimeOverride()) {
+                stateChangeIntent.putExtra(ALARM_TIME_OVERRIDE_EXTRA, instance.getAlarmTime().getTimeInMillis());
+            }
             // Treat alarm state change as high priority, use foreground broadcasts
             stateChangeIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
 

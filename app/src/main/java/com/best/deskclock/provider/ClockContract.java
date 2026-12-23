@@ -333,6 +333,9 @@ public final class ClockContract {
          */
         String YEAR = "year";
 
+        /** The local date of an overridden repeating occurrence, as YYYYMMDD, or null. */
+        String ORIGINAL_OCCURRENCE_DATE = "originalOccurrenceDate";
+
         /**
          * Alarm month in year.
          *

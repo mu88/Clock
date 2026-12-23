@@ -38,6 +38,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -330,6 +331,11 @@ public class RingtoneUtils {
      * If no valid ringtones are found, the system's default alarm ringtone is returned.
      */
     public static Uri getRandomCustomRingtoneUri() {
+        return getRandomCustomRingtoneUri(null);
+    }
+
+    /** Returns a random readable custom ringtone, avoiding the previous URI if possible. */
+    public static Uri getRandomCustomRingtoneUri(@Nullable Uri previousUri) {
         Context context = DeskClockApplication.getAppContext();
         Context safeContext = Utils.getSafeStorageContext(context);
 
@@ -356,6 +362,13 @@ public class RingtoneUtils {
 
         if (uris.isEmpty()) {
             return DEFAULT_ALARM_RINGTONE_URI;
+        }
+
+        if (previousUri != null) {
+            uris.removeAll(Collections.singleton(previousUri));
+            if (uris.isEmpty()) {
+                return previousUri;
+            }
         }
 
         return uris.get(new Random().nextInt(uris.size()));

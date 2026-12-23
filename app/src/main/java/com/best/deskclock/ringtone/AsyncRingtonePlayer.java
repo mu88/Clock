@@ -22,6 +22,7 @@ import com.best.deskclock.utils.Utils;
 
 import java.util.Objects;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -75,9 +76,14 @@ public final class AsyncRingtonePlayer {
      * Plays the ringtone.
      */
     public void play(@NonNull Uri ringtoneUri, long crescendoDuration) {
+        play(ringtoneUri, crescendoDuration, false);
+    }
+
+    /** Plays a ringtone, optionally choosing another custom tone at the end of each track. */
+    public void play(@NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
         LOGGER.d("Executing play");
         mExecutor.execute(() -> {
-            if (getPlaybackDelegate().play(mContext, ringtoneUri, crescendoDuration)) {
+            if (getPlaybackDelegate().play(mContext, ringtoneUri, crescendoDuration, shuffleCustomRingtones)) {
                 scheduleVolumeAdjustment();
             }
         });
@@ -146,7 +152,7 @@ public final class AsyncRingtonePlayer {
     /**
      * Loops playback of a ringtone using {@link MediaPlayer}.
      */
-    private static class MediaPlayerPlaybackDelegate implements PlaybackDelegate {
+    private class MediaPlayerPlaybackDelegate implements PlaybackDelegate {
 
         private AudioManager mAudioManager;
         private MediaPlayer mMediaPlayer;
@@ -156,7 +162,7 @@ public final class AsyncRingtonePlayer {
         private long mCrescendoStopTime = 0;
 
         @Override
-        public boolean play(@NonNull Context context, @NonNull Uri ringtoneUri, long crescendoDuration) {
+        public boolean play(@NonNull Context context, @NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
             mCrescendoDuration = crescendoDuration;
 
             mAudioManager = context.getApplicationContext().getSystemService(AudioManager.class);
@@ -166,28 +172,9 @@ public final class AsyncRingtonePlayer {
                 ringtoneUri = RingtoneUtils.getInCallRingtoneUri(context);
             }
 
-            if (Objects.equals(RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI, ringtoneUri)) {
-                Uri actualDefault = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM);
-                if (actualDefault != null) {
-                    ringtoneUri = actualDefault;
-                }
-            }
-
-            LOGGER.d("AsyncRingtonePlayer - Playing ringtone URI: " + ringtoneUri);
-
-            mMediaPlayer = RingtoneUtils.createPreparedMediaPlayer(
-                context,
-                ringtoneUri,
-                RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI,
-                RingtoneUtils.getFallbackRingtoneUri(context)
-            );
-
-            if (mMediaPlayer == null) {
-                LOGGER.e("Unable to prepare MediaPlayer for ringtone.");
+            if (!prepareRingtone(context, ringtoneUri, shuffleCustomRingtones && !inCall)) {
                 return false;
             }
-
-            mMediaPlayer.setLooping(true);
 
             if (inCall) {
                 mMediaPlayer.setVolume(IN_CALL_VOLUME, IN_CALL_VOLUME);
@@ -204,8 +191,80 @@ public final class AsyncRingtonePlayer {
             return crescendoDuration > 0;
         }
 
+        private boolean prepareRingtone(@NonNull Context context, @NonNull Uri ringtoneUri, boolean shuffleCustomRingtones) {
+            Uri playbackUri = ringtoneUri;
+            if (Objects.equals(RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI, playbackUri)) {
+                Uri actualDefault = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM);
+                if (actualDefault != null) {
+                    playbackUri = actualDefault;
+                }
+            }
+
+            LOGGER.d("AsyncRingtonePlayer - Playing ringtone URI: " + playbackUri);
+
+            mMediaPlayer = RingtoneUtils.createPreparedMediaPlayer(
+                context,
+                playbackUri,
+                RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI,
+                RingtoneUtils.getFallbackRingtoneUri(context)
+            );
+
+            if (mMediaPlayer == null) {
+                LOGGER.e("Unable to prepare MediaPlayer for ringtone.");
+                return false;
+            }
+
+            mMediaPlayer.setLooping(!shuffleCustomRingtones);
+            if (shuffleCustomRingtones) {
+                // MediaPlayer also invokes the completion listener for unhandled errors.
+                mMediaPlayer.setOnErrorListener((player, what, extra) -> {
+                    LOGGER.e("MediaPlayer playback error: " + what + ", " + extra);
+                    return true;
+                });
+                mMediaPlayer.setOnCompletionListener(player -> onTrackCompleted(context, player, ringtoneUri));
+            }
+
+            return true;
+        }
+
+        private void onTrackCompleted(@NonNull Context context, @NonNull MediaPlayer player, @NonNull Uri previousUri) {
+            // MediaPlayer delivers callbacks on the main looper when created on our executor.
+            try {
+                mExecutor.execute(() -> {
+                    if (mExecutor.isShutdown() || mMediaPlayer != player) {
+                        return;
+                    }
+
+                    Uri nextUri = RingtoneUtils.getRandomCustomRingtoneUri(previousUri);
+                    if (!nextUri.equals(previousUri)) {
+                        releasePlayer();
+                        if (!prepareRingtone(context, nextUri, true)) {
+                            return;
+                        }
+                    }
+
+                    boolean continueCrescendo = updateVolume();
+                    mMediaPlayer.start();
+                    if (continueCrescendo) {
+                        scheduleVolumeAdjustment();
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Playback has already been shut down.
+            }
+        }
+
         @Override
         public void stop() {
+            releasePlayer();
+
+            mCrescendoDuration = 0;
+            mCrescendoStopTime = 0;
+
+            abandonAudioFocus();
+        }
+
+        private void releasePlayer() {
             if (mMediaPlayer != null) {
                 if (mMediaPlayer.isPlaying()) {
                     mMediaPlayer.stop();
@@ -213,11 +272,6 @@ public final class AsyncRingtonePlayer {
                 mMediaPlayer.release();
                 mMediaPlayer = null;
             }
-
-            mCrescendoDuration = 0;
-            mCrescendoStopTime = 0;
-
-            abandonAudioFocus();
         }
 
         @Override
@@ -226,8 +280,12 @@ public final class AsyncRingtonePlayer {
                 return false;
             }
 
+            return updateVolume();
+        }
+
+        private boolean updateVolume() {
             long currentTime = Utils.elapsedRealtime();
-            if (currentTime > mCrescendoStopTime) {
+            if (mCrescendoDuration == 0 || currentTime > mCrescendoStopTime) {
                 mMediaPlayer.setVolume(1f, 1f);
                 return false;
             }
