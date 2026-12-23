@@ -18,7 +18,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.util.Consumer;
+import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.Lifecycle;
 
 import com.best.deskclock.R;
 import com.best.deskclock.base.AppExecutors;
@@ -255,30 +258,48 @@ public final class AlarmTimeClickHandler {
             Alarm alarm = mSelectedAlarm;
             mSelectedAlarm = null;
             if (alarm.enabled && alarm.daysOfWeek.isRepeating()) {
-                showTimeEditScope(mContext,
+                showTimeEditScope(mAlarmFragment, mAlarmUpdateHandler, alarm.id,
                     () -> mAlarmUpdateHandler.asyncOverrideNextOccurrenceTime(alarm.id, hour, minute),
-                    () -> updateExistingAlarm(alarm, hour, minute, false));
+                    () -> updateExistingAlarm(alarm, hour, minute, false), null);
             } else {
                 updateExistingAlarm(alarm, hour, minute, false);
             }
         }
     }
 
-    static AlertDialog showTimeEditScope(@NonNull Context context, @NonNull Runnable onlyNext, @NonNull Runnable permanent) {
-        return new MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.alarm_time_edit_scope)
-            .setItems(new CharSequence[]{
-                context.getText(R.string.alarm_time_edit_only_next),
-                context.getText(R.string.alarm_time_edit_permanent)
-            }, (dialog, choice) -> {
-                if (choice == 0) {
-                    onlyNext.run();
-                } else {
-                    permanent.run();
-                }
-            })
-            .setNegativeButton(android.R.string.cancel, null)
-            .show();
+    static void showTimeEditScope(@NonNull Fragment fragment, @NonNull AlarmUpdateHandler updateHandler, long alarmId,
+                                  @NonNull Runnable onlyNext, @NonNull Runnable permanent,
+                                  @Nullable Consumer<AlertDialog> onDialogShown) {
+        View view = fragment.getView();
+        updateHandler.asyncGetPendingTimeOverride(alarmId, pendingOverride -> {
+            if (view == null || fragment.getView() != view
+                || !fragment.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                return;
+            }
+
+            Context context = fragment.requireContext();
+            CharSequence onlyNextOption = context.getText(R.string.alarm_time_edit_only_next);
+            CharSequence permanentOption = context.getText(R.string.alarm_time_edit_permanent);
+            CharSequence[] options = pendingOverride == null ? new CharSequence[]{onlyNextOption, permanentOption}
+                : new CharSequence[]{onlyNextOption, permanentOption, context.getText(R.string.alarm_time_edit_undo_override)};
+
+            AlertDialog dialog = new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.alarm_time_edit_scope)
+                .setItems(options, (scopeDialog, choice) -> {
+                    if (choice == 0) {
+                        onlyNext.run();
+                    } else if (choice == 1) {
+                        permanent.run();
+                    } else if (pendingOverride != null) {
+                        updateHandler.asyncUndoTimeOverride(alarmId, pendingOverride);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+            if (onDialogShown != null) {
+                onDialogShown.accept(dialog);
+            }
+        });
     }
 
     public void setAlarmWithDelay(int hour, int minute) {

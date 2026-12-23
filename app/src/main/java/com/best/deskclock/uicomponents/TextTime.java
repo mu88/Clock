@@ -83,14 +83,19 @@ public class TextTime extends AppCompatTextView {
             return;
         }
 
-        // Format the time relative to UTC to ensure hour and minute are not adjusted for DST.
-        final Calendar calendar = Calendar.getInstance();
-        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
-        calendar.set(HOUR_OF_DAY, mHour);
-        calendar.set(MINUTE, mMinute);
-        final CharSequence text = DateFormat.format(mFormat, calendar);
+        final CharSequence text = formatTime(mHour, mMinute);
         setText(text);
         // Strip away the spans from text so talkback is not confused
         setContentDescription(text.toString());
+    }
+
+    @NonNull
+    public CharSequence formatTime(int hour, int minute) {
+        // Format the time relative to UTC to ensure hour and minute are not adjusted for DST.
+        final Calendar calendar = Calendar.getInstance();
+        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
+        calendar.set(HOUR_OF_DAY, hour);
+        calendar.set(MINUTE, minute);
+        return DateFormat.format(mFormat, calendar);
     }
 }

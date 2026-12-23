@@ -43,11 +43,11 @@ jobs:
           [IO.File]::WriteAllBytes((Join-Path $PWD 'keystore.jks'), [Convert]::FromBase64String($env:CLOCK_KEYSTORE_BASE64))
           [IO.File]::WriteAllBytes((Join-Path $PWD 'keystore.properties'), [Convert]::FromBase64String($env:CLOCK_KEYSTORE_PROPERTIES_BASE64))
 
-      - name: Assemble release APK
+      - name: Run JVM tests and assemble release APK
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           # The Ubuntu image provides the Android SDK; Gradle selects the platform and NDK from app/build.gradle.
-          bash ./gradlew --no-daemon --no-configuration-cache :app:assembleRelease
+          bash ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:assembleRelease
 
       - name: Verify APK signature
         if: github.ref == 'refs/heads/main-mu88' || github.ref_type == 'tag'

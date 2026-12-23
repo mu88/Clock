@@ -179,6 +179,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
     }
 
     public AlarmInstance(@NonNull Cursor c, boolean joinedTable) {
+        final int occurrenceDateIndex;
         if (joinedTable) {
             mId = c.getLong(Alarm.INSTANCE_ID_INDEX);
             mYear = c.getInt(Alarm.INSTANCE_YEAR_INDEX);
@@ -198,6 +199,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
             mCrescendoDuration = c.getInt(Alarm.INSTANCE_CRESCENDO_DURATION_INDEX);
             mAlarmVolume = c.getInt(Alarm.INSTANCE_ALARM_VOLUME_INDEX);
             mTimeZone = c.getString(Alarm.INSTANCE_TIMEZONE_INDEX);
+            occurrenceDateIndex = Alarm.INSTANCE_ORIGINAL_OCCURRENCE_DATE_INDEX;
         } else {
             mId = c.getLong(ID_INDEX);
             mYear = c.getInt(YEAR_INDEX);
@@ -217,9 +219,10 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
             mCrescendoDuration = c.getInt(CRESCENDO_DURATION_INDEX);
             mAlarmVolume = c.getInt(ALARM_VOLUME_INDEX);
             mTimeZone = c.getString(TIMEZONE_INDEX);
-            if (!c.isNull(ORIGINAL_OCCURRENCE_DATE_INDEX)) {
-                mOriginalOccurrenceDate = c.getInt(ORIGINAL_OCCURRENCE_DATE_INDEX);
-            }
+            occurrenceDateIndex = ORIGINAL_OCCURRENCE_DATE_INDEX;
+        }
+        if (!c.isNull(occurrenceDateIndex)) {
+            mOriginalOccurrenceDate = c.getInt(occurrenceDateIndex);
         }
         if (c.isNull(RINGTONE_INDEX)) {
             // Should we be saving this with the current ringtone or leave it null
@@ -560,6 +563,10 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         return mOriginalOccurrenceDate != null;
     }
 
+    public boolean isPendingOccurrence(long now) {
+        return mAlarmState <= NOTIFICATION_STATE && getAlarmTime().getTimeInMillis() > now;
+    }
+
     public void overrideTime(@NonNull Calendar time) {
         if (mOriginalOccurrenceDate == null) {
             // Store the local date as YYYYMMDD, independently of the firing time and any snoozes.
@@ -567,6 +574,13 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         }
         mHour = time.get(Calendar.HOUR_OF_DAY);
         mMinute = time.get(Calendar.MINUTE);
+    }
+
+    public void restoreTime(@NonNull Calendar time) {
+        String timeZone = mTimeZone;
+        setAlarmTime(time);
+        mTimeZone = timeZone;
+        mOriginalOccurrenceDate = null;
     }
 
     public boolean overridesOccurrenceOn(@NonNull Calendar time) {

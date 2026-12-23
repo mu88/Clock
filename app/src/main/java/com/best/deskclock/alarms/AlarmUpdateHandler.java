@@ -17,6 +17,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.util.Consumer;
 import androidx.core.view.HapticFeedbackConstantsCompat;
 
 import com.best.deskclock.R;
@@ -224,8 +225,7 @@ public final class AlarmUpdateHandler {
             Alarm alarm = Alarm.getAlarm(cr, alarmId);
             Calendar now = Calendar.getInstance();
             now.setTimeInMillis(Utils.currentTimeMillis());
-            AlarmInstance next = alarm != null && alarm.enabled && alarm.daysOfWeek.isRepeating()
-                ? AlarmInstance.getNextPendingOccurrence(cr, alarmId, now) : null;
+            AlarmInstance next = getPendingOccurrence(cr, alarm, now);
 
             if (next == null) {
                 showTimeOverrideError(R.string.alarm_time_override_no_occurrence);
@@ -251,6 +251,41 @@ public final class AlarmUpdateHandler {
                     AlarmUtils.popAlarmSetSnackbar(mSnackbarAnchor, mFont, timeInMillis));
             }
         });
+    }
+
+    void asyncGetPendingTimeOverride(long alarmId, @NonNull Consumer<AlarmInstance> callback) {
+        AppExecutors.getDiskIO().execute(() -> {
+            ContentResolver cr = mAppContext.getContentResolver();
+            Alarm alarm = Alarm.getAlarm(cr, alarmId);
+            Calendar now = Calendar.getInstance();
+            now.setTimeInMillis(Utils.currentTimeMillis());
+            AlarmInstance next = getPendingOccurrence(cr, alarm, now);
+            AlarmInstance override = next != null && next.hasTimeOverride() ? next : null;
+            AppExecutors.getMainThread().post(() -> callback.accept(override));
+        });
+    }
+
+    void asyncUndoTimeOverride(long alarmId, @NonNull AlarmInstance expectedOverride) {
+        AppExecutors.getDiskIO().execute(() -> {
+            ContentResolver cr = mAppContext.getContentResolver();
+            Alarm alarm = Alarm.getAlarm(cr, alarmId);
+            Calendar now = Calendar.getInstance();
+            now.setTimeInMillis(Utils.currentTimeMillis());
+            AlarmInstance next = getPendingOccurrence(cr, alarm, now);
+            if (alarm == null || next == null || !next.hasTimeOverride() || next.mId != expectedOverride.mId
+                || next.getAlarmTime().getTimeInMillis() != expectedOverride.getAlarmTime().getTimeInMillis()) {
+                showTimeOverrideError(R.string.alarm_time_override_no_occurrence);
+                return;
+            }
+
+            AlarmStateManager.undoTimeOverride(mAppContext, mPrefs, alarm, next, now);
+        });
+    }
+
+    @Nullable
+    private static AlarmInstance getPendingOccurrence(@NonNull ContentResolver cr, @Nullable Alarm alarm, @NonNull Calendar now) {
+        return alarm != null && alarm.enabled && alarm.daysOfWeek.isRepeating()
+            ? AlarmInstance.getNextPendingOccurrence(cr, alarm.id, now) : null;
     }
 
     private void showTimeOverrideError(int message) {

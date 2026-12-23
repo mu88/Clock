@@ -377,6 +377,8 @@
     <string name="alarm_time_edit_scope">Change alarm time for</string>
     <string name="alarm_time_edit_only_next">Only the next alarm</string>
     <string name="alarm_time_edit_permanent">All future alarms</string>
+    <string name="alarm_time_edit_undo_override">Undo one-time change</string>
+    <string name="alarm_time_override_description">Next alarm at %1$s instead of %2$s</string>
     <string name="alarm_time_override_no_occurrence">There is no upcoming occurrence to change.</string>
     <string name="alarm_time_override_in_past">That time has already passed on the scheduled day.</string>
     <string name="alarm_time_override_unavailable">That time is unavailable on the scheduled day.</string>

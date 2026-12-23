@@ -265,9 +265,8 @@ public final class AlarmStateManager extends BroadcastReceiver {
             Calendar originalOccurrenceDayEnd = instance.getEndOfOriginalOccurrenceDay(alarm.getTimeZone());
 
             if (originalOccurrenceDayEnd != null) {
-                // The override consumes the entire original occurrence, even if it rang early or was snoozed past midnight.
-                Calendar now = getCurrentTime();
-                nextRepeatedInstance = alarm.createInstanceAfter(now.after(originalOccurrenceDayEnd) ? now : originalOccurrenceDayEnd);
+                Calendar reference = AlarmTimeOverride.getRecurrenceReference(originalOccurrenceDayEnd, getCurrentTime());
+                nextRepeatedInstance = alarm.createInstanceAfter(reference);
             } else if (SettingsDAO.isDismissButtonDisplayedWhenAlarmEnabled(prefs)) {
                 // If the Dismiss button is permanently displayed, create the next instance only from the current instance.
                 nextRepeatedInstance = alarm.createInstanceAfter(instance.getAlarmTime());
@@ -797,11 +796,72 @@ public final class AlarmStateManager extends BroadcastReceiver {
                                            @NonNull AlarmInstance instance, @NonNull Calendar time) {
         AlarmInstance previousInstance = new AlarmInstance(instance);
         instance.overrideTime(time);
+        rescheduleOccurrence(context, prefs, instance, previousInstance);
+    }
+
+    private static void rescheduleOccurrence(@NonNull Context context, @NonNull SharedPreferences prefs,
+                                             @NonNull AlarmInstance instance, @NonNull AlarmInstance previousInstance) {
         instance.updateInstance(context.getContentResolver());
         cancelScheduledInstanceStateChange(context, prefs, instance);
         cancelPowerOffAlarm(context, previousInstance);
         AlarmVisualCache.invalidate(instance.mAlarmId);
         registerInstance(context, prefs, instance, true);
+    }
+
+    static void undoTimeOverride(@NonNull Context context, @NonNull SharedPreferences prefs, @NonNull Alarm alarm,
+                                 @NonNull AlarmInstance override, @NonNull Calendar now) {
+        ContentResolver cr = context.getContentResolver();
+        Calendar originalOccurrenceDayEnd = Objects.requireNonNull(override.getEndOfOriginalOccurrenceDay(alarm.getTimeZone()));
+        Calendar regularTime = AlarmTimeOverride.getFutureRegularTime(originalOccurrenceDayEnd, alarm.hour, alarm.minutes, now);
+
+        AlarmInstance replacement;
+        if (regularTime != null) {
+            replacement = new AlarmInstance(override);
+            replacement.restoreTime(regularTime);
+        } else {
+            replacement = alarm.createInstanceAfter(now);
+        }
+
+        List<AlarmInstance> existingInstances = AlarmInstance.getInstancesByAlarmId(cr, alarm.id);
+        AlarmInstance existing = findOccurrence(existingInstances, override.mId, replacement.getAlarmTime());
+        // Skip any occurrence already handled, including one the user dismissed in advance.
+        while (existing != null && !existing.isPendingOccurrence(now.getTimeInMillis())) {
+            replacement = alarm.createInstanceAfter(replacement.getAlarmTime());
+            existing = findOccurrence(existingInstances, override.mId, replacement.getAlarmTime());
+        }
+
+        if (existing == null && replacement.getAlarmTime().getTimeInMillis() == override.getAlarmTime().getTimeInMillis()) {
+            replacement.mId = override.mId;
+            rescheduleOccurrence(context, prefs, replacement, override);
+            return;
+        }
+        if (existing == null) {
+            // Insert before deleting so the replacement cannot reuse the old ID and its queued intents.
+            replacement.mId = AlarmInstance.INVALID_ID;
+            replacement.addInstance(cr);
+        }
+        cancelScheduledInstanceStateChange(context, prefs, override);
+        cancelPowerOffAlarm(context, override);
+        AlarmNotifications.clearNotification(context, override);
+        AlarmVisualCache.invalidate(alarm.id);
+        AlarmInstance.deleteInstance(cr, override.mId);
+
+        if (existing == null) {
+            registerInstance(context, prefs, replacement, true);
+        } else {
+            updateNextAlarm(context);
+        }
+    }
+
+    @Nullable
+    private static AlarmInstance findOccurrence(@NonNull List<AlarmInstance> instances, long excludedId, @NonNull Calendar time) {
+        for (AlarmInstance instance : instances) {
+            if (instance.mId != excludedId && (instance.overridesOccurrenceOn(time)
+                || instance.getAlarmTime().getTimeInMillis() == time.getTimeInMillis())) {
+                return instance;
+            }
+        }
+        return null;
     }
 
     /**

@@ -16,10 +16,15 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.format.DateUtils;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StrikethroughSpan;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.text.BidiFormatter;
 import androidx.core.view.HapticFeedbackConstantsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -138,7 +143,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
 
         bindExpressiveCardBackground();
         bindAlarmLabel(mContext, alarm);
-        bindClock(alarm);
+        bindClock(alarm, alarmInstance);
         bindSyncIcon(alarm);
         bindGlobeIcon(alarm);
         bindLockAlarm(alarm);
@@ -148,7 +153,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         bindPreemptiveDismissButton(alarm, alarmInstance);
         bindAlphaAnimation(alarm);
 
-        itemView.setContentDescription(mBinding.digitalClock.getText() + " " + alarm.getLabelOrDefault(mContext));
+        itemView.setContentDescription(mBinding.digitalClock.getContentDescription() + " " + alarm.getLabelOrDefault(mContext));
     }
 
     private void bindExpressiveCardBackground() {
@@ -227,7 +232,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         });
     }
 
-    private void bindClock(@NonNull Alarm alarm) {
+    private void bindClock(@NonNull Alarm alarm, @Nullable AlarmInstance alarmInstance) {
         boolean is24HourMode = mAdapter.is24HourFormat();
         CharSequence format12 = mAdapter.getFormat12();
         CharSequence format24 = mAdapter.getFormat24();
@@ -238,6 +243,22 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         mBinding.digitalClock.setTypeface(alarmFont);
 
         mBinding.digitalClock.setTime(alarm.hour, alarm.minutes);
+
+        if (alarm.enabled && alarm.daysOfWeek.isRepeating() && alarmInstance != null
+            && alarmInstance.hasTimeOverride() && alarm.instanceState <= AlarmInstance.NOTIFICATION_STATE
+            && alarmInstance.getAlarmTime().getTimeInMillis() > Utils.currentTimeMillis()
+            && (alarm.hour != alarmInstance.mHour || alarm.minutes != alarmInstance.mMinute)) {
+            CharSequence regularTime = mBinding.digitalClock.getText();
+            CharSequence overrideTime = mBinding.digitalClock.formatTime(alarmInstance.mHour, alarmInstance.mMinute);
+            BidiFormatter bidiFormatter = BidiFormatter.getInstance();
+            SpannableStringBuilder times = new SpannableStringBuilder(bidiFormatter.unicodeWrap(regularTime));
+            times.setSpan(new StrikethroughSpan(), 0, times.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            times.setSpan(new RelativeSizeSpan(0.65f), 0, times.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            times.append(' ').append(bidiFormatter.unicodeWrap(overrideTime));
+            mBinding.digitalClock.setText(times);
+            mBinding.digitalClock.setContentDescription(
+                mContext.getString(R.string.alarm_time_override_description, overrideTime, regularTime));
+        }
     }
 
     private void bindSyncIcon(@NonNull Alarm alarm) {

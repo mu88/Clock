@@ -1727,9 +1727,10 @@ public class AlarmEditBottomSheetFragment extends BottomSheetDialogFragment {
 
     private void onTimePicked(int hour, int minute) {
         if (!mIsNewAlarm && mAlarm.enabled && mAlarm.daysOfWeek.isRepeating() && mOriginalAlarm.daysOfWeek.isRepeating()) {
-            mActiveDialog = AlarmTimeClickHandler.showTimeEditScope(requireContext(),
-                () -> mAlarmUpdateHandler.asyncOverrideNextOccurrenceTime(mAlarm.id, hour, minute),
-                () -> applyTime(hour, minute, false));
+            long alarmId = mAlarm.id;
+            AlarmTimeClickHandler.showTimeEditScope(this, mAlarmUpdateHandler, alarmId,
+                () -> mAlarmUpdateHandler.asyncOverrideNextOccurrenceTime(alarmId, hour, minute),
+                () -> applyTime(hour, minute, false), dialog -> mActiveDialog = dialog);
         } else {
             applyTime(hour, minute, false);
         }

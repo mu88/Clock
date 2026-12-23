@@ -38,7 +38,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -360,18 +359,7 @@ public class RingtoneUtils {
             ringtoneModel.releaseResources();
         }
 
-        if (uris.isEmpty()) {
-            return DEFAULT_ALARM_RINGTONE_URI;
-        }
-
-        if (previousUri != null) {
-            uris.removeAll(Collections.singleton(previousUri));
-            if (uris.isEmpty()) {
-                return previousUri;
-            }
-        }
-
-        return uris.get(new Random().nextInt(uris.size()));
+        return CustomRingtoneChooser.choose(uris, previousUri, DEFAULT_ALARM_RINGTONE_URI, new Random());
     }
 
     /**

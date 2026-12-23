@@ -493,6 +493,8 @@
     <string name="clock_second_hand_vintage">Klassisch</string>
     <string name="sort_alarm_title">Weckzeiten sortieren</string>
     <string name="sort_alarm_time">Nach Stunden</string>
+    <string name="alarm_time_edit_undo_override">Einmalige Änderung zurücknehmen</string>
+    <string name="alarm_time_override_description">Nächster Wecker um %1$s statt um %2$s</string>
     <string name="sort_next_alarm_time">Nach nächster Weckzeit</string>
     <string name="display_enabled_alarms_first_title">Aktivierte Wecker zuerst anzeigen</string>
     <string name="clock_dial_title">Zifferblatt</string>

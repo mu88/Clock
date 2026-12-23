@@ -172,6 +172,8 @@ public class ClockProvider extends ContentProvider {
             INSTANCES_TABLE_NAME + "." + InstancesColumns.ALARM_VOLUME);
         sAlarmsWithInstancesProjection.put(INSTANCES_TABLE_NAME + "." + InstancesColumns.TIMEZONE,
             INSTANCES_TABLE_NAME + "." + InstancesColumns.TIMEZONE);
+        sAlarmsWithInstancesProjection.put(INSTANCES_TABLE_NAME + "." + InstancesColumns.ORIGINAL_OCCURRENCE_DATE,
+            INSTANCES_TABLE_NAME + "." + InstancesColumns.ORIGINAL_OCCURRENCE_DATE);
     }
 
     static {

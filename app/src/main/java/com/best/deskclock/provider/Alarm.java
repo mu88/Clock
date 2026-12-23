@@ -145,7 +145,8 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
         ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.MISSED_ALARM_REPEAT_LIMIT,
         ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.CRESCENDO_DURATION,
         ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.ALARM_VOLUME,
-        ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.TIMEZONE
+        ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.TIMEZONE,
+        ClockDatabaseHelper.INSTANCES_TABLE_NAME + "." + ClockContract.InstancesColumns.ORIGINAL_OCCURRENCE_DATE
     };
     /**
      * These save calls to cursor.getColumnIndexOrThrow()
@@ -203,9 +204,10 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
     public static final int INSTANCE_CRESCENDO_DURATION_INDEX = 48;
     public static final int INSTANCE_ALARM_VOLUME_INDEX = 49;
     public static final int INSTANCE_TIMEZONE_INDEX = 50;
+    static final int INSTANCE_ORIGINAL_OCCURRENCE_DATE_INDEX = 51;
 
     private static final int COLUMN_COUNT = DISABLE_DND_INDEX + 1;
-    private static final int ALARM_JOIN_INSTANCE_COLUMN_COUNT = INSTANCE_TIMEZONE_INDEX + 1;
+    private static final int ALARM_JOIN_INSTANCE_COLUMN_COUNT = INSTANCE_ORIGINAL_OCCURRENCE_DATE_INDEX + 1;
     // Public fields
     public long id;
     public boolean enabled;
