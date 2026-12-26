@@ -15,6 +15,10 @@ It combines modern design, powerful features, and transparency — giving you fu
 
 # 📥 Download
 
+**Clock mu88 (this fork):** [Get it on GitHub](https://github.com/mu88/Clock/releases) or [add it to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.best.deskclock.mu88%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmu88%2FClock%22%2C%22author%22%3A%22mu88%22%2C%22name%22%3A%22Clock%20mu88%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Afalse%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Atrue%7D%22%7D). Open the link on Android and confirm the import in Obtainium. This configuration tracks stable releases only and lets you decide when to install an update.
+
+**Original Clock (upstream):**
+
 [<img src="/images/badge_github.png" alt="Get it on GitHub" height="80">](https://github.com/BlackyHawky/Clock/releases)
 [<img src="/images/badge_f-droid.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/com.best.deskclock/)
 [<img src="/images/badge_izzy_on_droid.png" alt="Get it on IzzyOnDroid" height="80">](https://apt.izzysoft.de/fdroid/index/apk/com.best.deskclock/)
