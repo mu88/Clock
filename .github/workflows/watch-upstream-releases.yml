@@ -1,0 +1,47 @@
+name: Watch upstream releases
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: watch-upstream-releases
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Find the latest stable upstream release
+        id: release
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { data: release } = await github.rest.repos.getLatestRelease({ owner: 'BlackyHawky', repo: 'Clock' });
+            // Version 2.41 was already incorporated before this workflow was added.
+            core.setOutput('new_release', release.tag_name !== '2.41');
+            core.setOutput('tag', release.tag_name);
+            core.setOutput('url', release.html_url);
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.release.outputs.new_release == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Create an issue for the release
+        if: steps.release.outputs.new_release == 'true'
+        uses: dblock/create-a-github-issue@b52d8d3eb7cf842cad89507477f28a11e7dfef1f # v3.5.1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+        with:
+          filename: .github/upstream-release-issue.md
+          assignees: mu88
+          search_existing: all
+          update_existing: false
