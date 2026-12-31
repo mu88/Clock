@@ -81,9 +81,9 @@ public class ClockSettingsFragment extends BaseSettingsScreenFragment
             }
 
             final Context appContext = requireContext().getApplicationContext();
+            final SharedPreferences prefs = getPrefs();
             final int style = getAccentStyle();
             final Typeface font = getGeneralTypeface();
-            final SharedPreferences prefs = getPrefs();
 
             // Take persistent permission
             appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -96,7 +96,7 @@ public class ClockSettingsFragment extends BaseSettingsScreenFragment
                 FileUtils.clearFile(oldFontPath);
 
                 // Copy the new font to the device's protected storage
-                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                 // Save the new path
                 if (copiedUri != null) {
@@ -223,7 +223,7 @@ public class ClockSettingsFragment extends BaseSettingsScreenFragment
             case KEY_ENABLE_CITY_NOTE -> {
                 Utils.performHapticFeedback(getView(), isVibrationsEnabled(), HapticFeedbackConstantsCompat.VIRTUAL_KEY);
 
-                WidgetUtils.scheduleWidgetUpdate(requireContext(), DigitalAppWidgetProvider.class);
+                WidgetUtils.scheduleWidgetUpdate(DigitalAppWidgetProvider.class);
             }
         }
 

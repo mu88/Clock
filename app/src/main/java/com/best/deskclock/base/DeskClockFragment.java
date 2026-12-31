@@ -66,15 +66,11 @@ public abstract class DeskClockFragment extends Fragment implements FabContainer
     private boolean mIsCardBorderDisplayed;
     private boolean mIsAmoled;
     private boolean mIsVibrationEnabled;
-    private int mFabClearancePx;
+    private int mCentralFabSize;
+    private int mSideFabSize;
     private float mSmallRadius;
     private float mLargeRadius;
-    private int mSurfaceBackgroundColor;
-    private int mDayBackgroundColor;
-    private int mNightBackgroundColor;
-    private ColorStateList mRippleColorPrimary;
     private int mStrokeWidth;
-    private int mStrokeColor;
 
     public DeskClockFragment(Tab tab) {
         mTab = tab;
@@ -86,7 +82,7 @@ public abstract class DeskClockFragment extends Fragment implements FabContainer
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mPrefs = DeskClockApplication.getDefaultSharedPreferences(requireContext());
+        mPrefs = DeskClockApplication.getDefaultSharedPreferences();
         mDisplayMetrics = getResources().getDisplayMetrics();
         String generalFontPath = SettingsDAO.getGeneralFont(mPrefs);
         mGeneralTypeface = ThemeUtils.loadFont(generalFontPath);
@@ -100,15 +96,11 @@ public abstract class DeskClockFragment extends Fragment implements FabContainer
         mIsCardBorderDisplayed = SettingsDAO.isCardBorderDisplayed(mPrefs);
         mIsAmoled = SettingsDAO.getDarkMode(mPrefs).equals(AMOLED_DARK_MODE);
         mIsVibrationEnabled = SettingsDAO.isVibrationsEnabled(mPrefs);
-        mFabClearancePx = ThemeUtils.getFabClearanceMarginPx(mPrefs, mDisplayMetrics);
+        mCentralFabSize = SettingsDAO.getCentralFabSize(mPrefs);
+        mSideFabSize = SettingsDAO.getSideFabSize(mPrefs);
         mSmallRadius = dpToPx(4, mDisplayMetrics);
         mLargeRadius = dpToPx(18, mDisplayMetrics);
-        mSurfaceBackgroundColor = MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorSurface, Color.BLACK);
-        mDayBackgroundColor = MaterialColors.getColor(requireContext(), android.R.attr.colorBackground, Color.BLACK);
-        mNightBackgroundColor = Color.BLACK;
-        mRippleColorPrimary = ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.ripple_color_primary));
         mStrokeWidth = (int) dpToPx(2, mDisplayMetrics);
-        mStrokeColor = MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, Color.BLACK);
     }
 
     @Override
@@ -228,7 +220,13 @@ public abstract class DeskClockFragment extends Fragment implements FabContainer
     }
 
     protected final int getFabClearancePx() {
-        return mFabClearancePx;
+        int maxFabSizeDp = Math.max(mCentralFabSize, mSideFabSize);
+        int fabSizePx = (int) dpToPx(maxFabSizeDp, mDisplayMetrics);
+        int distanceToFabPx = (int) dpToPx(10, mDisplayMetrics);
+        // Identical to the marginBottom of the FAB in the DeskClock.xml layout
+        int fabScreenMarginPx = (int) dpToPx(10, mDisplayMetrics);
+
+        return fabSizePx + fabScreenMarginPx + distanceToFabPx;
     }
 
     protected UiConfig.Fonts getFontsConfig() {
@@ -259,12 +257,12 @@ public abstract class DeskClockFragment extends Fragment implements FabContainer
             mIsAmoled,
             mSmallRadius,
             mLargeRadius,
-            mSurfaceBackgroundColor,
-            mDayBackgroundColor,
-            mNightBackgroundColor,
-            mRippleColorPrimary,
+            MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorSurface, Color.BLACK),
+            MaterialColors.getColor(requireContext(), android.R.attr.colorBackground, Color.BLACK),
+            Color.BLACK,
+            ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.ripple_color_primary)),
             mStrokeWidth,
-            mStrokeColor
+            MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, Color.BLACK)
         );
     }
 

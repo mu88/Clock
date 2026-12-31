@@ -109,12 +109,12 @@ public final class AlarmKlaxon {
         } else {
             // The instance contains the resolved URI; the alarm still holds the configured mode.
             Alarm alarm = alarmInstance.mAlarmId == null
-                ? null : Alarm.getAlarm(appContext.getContentResolver(), alarmInstance.mAlarmId);
+                ? null : Alarm.getAlarm(alarmInstance.mAlarmId);
             boolean shuffleCustomRingtones = alarm != null && alarm.alert != null && RingtoneUtils.isRandomCustomRingtone(alarm.alert);
 
             // Crescendo duration always in milliseconds
             final int crescendoDuration = (int) (alarmInstance.mCrescendoDuration * DateUtils.SECOND_IN_MILLIS);
-            if (DeviceUtils.isUserUnlocked(appContext) && config.isAdvancedAudio) {
+            if (DeviceUtils.isUserUnlocked() && config.isAdvancedAudio) {
                 LogUtils.v("AlarmKlaxon.start() with ExoPlayer");
 
                 instance.getRingtonePlayer(config.ringtonePlayerConfig())
@@ -198,7 +198,7 @@ public final class AlarmKlaxon {
     // MediaPlayer
     private AsyncRingtonePlayer getAsyncRingtonePlayer() {
         if (mAsyncRingtonePlayer == null) {
-            mAsyncRingtonePlayer = new AsyncRingtonePlayer(DeskClockApplication.getAppContext());
+            mAsyncRingtonePlayer = new AsyncRingtonePlayer();
         }
 
         return mAsyncRingtonePlayer;
@@ -207,7 +207,7 @@ public final class AlarmKlaxon {
     // ExoPlayer
     private RingtonePlayer getRingtonePlayer(@NonNull RingtonePlayer.Config config) {
         if (mRingtonePlayer == null) {
-            mRingtonePlayer = new RingtonePlayer(DeskClockApplication.getAppContext(), config);
+            mRingtonePlayer = new RingtonePlayer(config);
         }
 
         return mRingtonePlayer;

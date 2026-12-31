@@ -40,6 +40,7 @@ import androidx.preference.SwitchPreferenceCompat;
 
 import com.best.deskclock.BuildConfig;
 import com.best.deskclock.DeskClock;
+import com.best.deskclock.DeskClockApplication;
 import com.best.deskclock.R;
 import com.best.deskclock.alarms.AlarmStateManager;
 import com.best.deskclock.base.AppExecutors;
@@ -57,7 +58,6 @@ import com.best.deskclock.uicomponents.toast.CustomToast;
 import com.best.deskclock.utils.FileUtils;
 import com.best.deskclock.utils.LogUtils;
 import com.best.deskclock.utils.NotificationUtils;
-import com.best.deskclock.utils.SdkUtils;
 import com.best.deskclock.utils.ThemeUtils;
 import com.best.deskclock.utils.Utils;
 
@@ -111,9 +111,9 @@ public class AboutFragment extends BaseSettingsScreenFragment
             final Typeface font = getGeneralTypeface();
 
             AppExecutors.getBackgroundPool().execute(() -> {
-                exportLogsAsZip(appContext, uri);
+                exportLogsAsZip(uri);
 
-                boolean hasLogs = !LogUtils.getSavedLocalLogs(appContext).isEmpty();
+                boolean hasLogs = !LogUtils.getSavedLocalLogs().isEmpty();
 
                 AppExecutors.getMainThread().post(() -> {
                     if (hasLogs) {
@@ -238,7 +238,7 @@ public class AboutFragment extends BaseSettingsScreenFragment
 
         if (BackupAndRestoreManager.appNeedsRestart) {
             if (mRestartDialog == null || !mRestartDialog.isShowing()) {
-                mRestartDialog = restartAppDialog(requireContext().getApplicationContext(), false);
+                mRestartDialog = restartAppDialog(false);
                 mRestartDialog.show();
             }
         } else if (mShowResetSettingsDialog && (mActiveDialog == null || !mActiveDialog.isShowing())) {
@@ -296,7 +296,7 @@ public class AboutFragment extends BaseSettingsScreenFragment
             if (newValue.equals(false)) {
                 tapCountOnVersion = 0;
 
-                LogUtils.clearSavedLocalLogs(requireContext());
+                LogUtils.clearSavedLocalLogs();
 
                 getPrefs().edit().putBoolean(KEY_DISPLAY_DEBUG_SETTINGS, false).apply();
 
@@ -475,14 +475,14 @@ public class AboutFragment extends BaseSettingsScreenFragment
             releaseAllCustomRingtonePermissions(cr);
             deleteAllCustomRingtoneFiles();
 
-            FileUtils.wipeAllCustomFiles(appContext);
+            FileUtils.wipeAllCustomFiles();
 
-            LogUtils.clearSavedLocalLogs(appContext);
+            LogUtils.clearSavedLocalLogs();
 
-            final List<Alarm> alarms = Alarm.getAlarms(cr, null);
+            final List<Alarm> alarms = Alarm.getAlarms(null);
             for (Alarm alarm : alarms) {
-                AlarmStateManager.deleteAllInstances(appContext, prefs, alarm.id);
-                Alarm.deleteAlarm(cr, alarm.id);
+                AlarmStateManager.deleteAllInstances(prefs, alarm.id);
+                Alarm.deleteAlarm(alarm.id);
             }
 
             // Deletion of all custom alarm categories
@@ -502,22 +502,20 @@ public class AboutFragment extends BaseSettingsScreenFragment
             editor.commit();
 
             AppExecutors.getMainThread().post(() -> {
-                Utils.stopService(appContext, KeepAliveService.class);
+                Utils.stopService(KeepAliveService.class);
 
-                if (SdkUtils.isAtLeastAndroid7()) {
-                    TileService.requestListeningState(appContext, new ComponentName(appContext, AlarmTileService.class));
-                    TileService.requestListeningState(appContext, new ComponentName(appContext, TimerTileService.class));
-                    TileService.requestListeningState(appContext, new ComponentName(appContext, StopwatchTileService.class));
-                }
+                TileService.requestListeningState(appContext, new ComponentName(appContext, AlarmTileService.class));
+                TileService.requestListeningState(appContext, new ComponentName(appContext, TimerTileService.class));
+                TileService.requestListeningState(appContext, new ComponentName(appContext, StopwatchTileService.class));
 
                 BackupAndRestoreManager.appNeedsRestart = true;
 
                 if (isAdded() && getActivity() != null && !getActivity().isFinishing()) {
-                    mRestartDialog = restartAppDialog(appContext, true);
+                    mRestartDialog = restartAppDialog(true);
                     mRestartDialog.show();
                 } else {
                     // If the user has left the screen, clear the notifications and force a restart without the dialog.
-                    NotificationUtils.clearAllNotifications(appContext);
+                    NotificationUtils.clearAllNotifications();
 
                     Utils.applyAppLanguage(SettingsDAO.getLanguageCode(prefs), true);
 
@@ -591,31 +589,21 @@ public class AboutFragment extends BaseSettingsScreenFragment
      * - logcat_logs.txt: system logs retrieved via logcat
      * - local_logs.txt: custom logs saved via LogUtils
      */
-    private void exportLogsAsZip(@NonNull Context context, @NonNull Uri zipUri) {
+    private void exportLogsAsZip(@NonNull Uri zipUri) {
+        final Context appContext = DeskClockApplication.getAppContext();
+
         try {
             // Temp files
-            File logcatFile = new File(context.getCacheDir(), "logcat_logs.txt");
-            File localLogFile = new File(context.getCacheDir(), "local_logs.txt");
+            File logcatFile = new File(appContext.getCacheDir(), "logcat_logs.txt");
+            File localLogFile = new File(appContext.getCacheDir(), "local_logs.txt");
 
-            // 1. Save Logcat logs
+            // 1. Save Logcat and LogUtils logs
             Process process = Runtime.getRuntime().exec("logcat -d -v threadtime");
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            FileWriter logcatWriter = new FileWriter(logcatFile);
-            String line;
-            while ((line = reader.readLine()) != null) {
-                logcatWriter.write(line + "\n");
-            }
-            reader.close();
-            logcatWriter.close();
-
-            // 2. Save LogUtils logs
-            String logsWithHeader = LogUtils.generateLocalLogFileHeader() + LogUtils.getSavedLocalLogs(context);
-            FileWriter localLogWriter = new FileWriter(localLogFile);
-            localLogWriter.write(logsWithHeader);
+            FileWriter localLogWriter = getLocalLogWriter(process, logcatFile, localLogFile);
             localLogWriter.close();
 
             // 3. Write both files into the zip
-            OutputStream outputStream = context.getContentResolver().openOutputStream(zipUri);
+            OutputStream outputStream = appContext.getContentResolver().openOutputStream(zipUri);
             if (outputStream == null) {
                 return;
             }
@@ -637,6 +625,26 @@ public class AboutFragment extends BaseSettingsScreenFragment
         } catch (IOException e) {
             LogUtils.e("Error exporting logs", e);
         }
+    }
+
+    @NonNull
+    private static FileWriter getLocalLogWriter(@NonNull Process process, @NonNull File logcatFile, @NonNull File localLogFile)
+        throws IOException {
+
+        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+        FileWriter logcatWriter = new FileWriter(logcatFile);
+        String line;
+        while ((line = reader.readLine()) != null) {
+            logcatWriter.write(line + "\n");
+        }
+        reader.close();
+        logcatWriter.close();
+
+        // Save LogUtils logs
+        String logsWithHeader = LogUtils.generateLocalLogFileHeader() + LogUtils.getSavedLocalLogs();
+        FileWriter localLogWriter = new FileWriter(localLogFile);
+        localLogWriter.write(logsWithHeader);
+        return localLogWriter;
     }
 
     /**
@@ -676,7 +684,7 @@ public class AboutFragment extends BaseSettingsScreenFragment
                 final Typeface font = getGeneralTypeface();
 
                 AppExecutors.getBackgroundPool().execute(() -> {
-                    LogUtils.clearSavedLocalLogs(appContext);
+                    LogUtils.clearSavedLocalLogs();
 
                     AppExecutors.getMainThread().post(() -> CustomToast.show(appContext, style, font, R.string.toast_message_log_deleted));
                 });

@@ -26,6 +26,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 
+import com.best.deskclock.DeskClockApplication;
 import com.best.deskclock.utils.LogUtils;
 import com.best.deskclock.utils.RingtoneUtils;
 import com.best.deskclock.utils.SdkUtils;
@@ -100,10 +101,10 @@ public final class RingtonePlayer {
      * <p>This initializes the audio manager and registers an {@link AudioDeviceCallback}
      * to dynamically respond to changes in audio output devices, such as Bluetooth connections.</p>
      */
-    public RingtonePlayer(@NonNull Context context, @NonNull Config config) {
-        mContext = context;
+    public RingtonePlayer(@NonNull Config config) {
+        mContext = DeskClockApplication.getAppContext();
 
-        mAudioManager = context.getApplicationContext().getSystemService(AudioManager.class);
+        mAudioManager = mContext.getSystemService(AudioManager.class);
 
         mConfig = config;
     }
@@ -203,7 +204,7 @@ public final class RingtonePlayer {
         AudioDeviceInfo preferredDevice = null;
 
         if (mConfig.isAutoRoutingEnabled()) {
-            isExternalAudioDevice = RingtoneUtils.hasExternalAudioDeviceConnected(mContext, true);
+            isExternalAudioDevice = RingtoneUtils.hasExternalAudioDeviceConnected(true);
             preferredDevice = findExternalAudioDevice();
         }
 
@@ -233,7 +234,7 @@ public final class RingtonePlayer {
         boolean inCall = RingtoneUtils.isInTelephoneCall(mAudioManager);
 
         if (inCall) {
-            ringtoneUri = RingtoneUtils.getInCallRingtoneUri(mContext);
+            ringtoneUri = RingtoneUtils.getInCallRingtoneUri();
         }
 
         mRandomCustomRingtoneUri = shuffleCustomRingtones && !inCall ? ringtoneUri : null;
@@ -259,8 +260,8 @@ public final class RingtonePlayer {
             ringtoneUri = RingtoneManager.getActualDefaultRingtoneUri(mContext, RingtoneManager.TYPE_ALARM);
         }
 
-        if (ringtoneUri == null || !RingtoneUtils.isRingtoneUriReadable(mContext, ringtoneUri)) {
-            ringtoneUri = RingtoneUtils.getFallbackRingtoneUri(mContext);
+        if (ringtoneUri == null || !RingtoneUtils.isRingtoneUriReadable(ringtoneUri)) {
+            ringtoneUri = RingtoneUtils.getFallbackRingtoneUri();
         }
 
         LOGGER.d("RingtonePlayer - Playing ringtone URI: " + ringtoneUri);

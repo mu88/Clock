@@ -61,9 +61,9 @@ public class StopwatchSettingsFragment extends BaseSettingsScreenFragment
             }
 
             final Context appContext = requireContext().getApplicationContext();
+            final SharedPreferences prefs = getPrefs();
             final int style = getAccentStyle();
             final Typeface font = getGeneralTypeface();
-            final SharedPreferences prefs = getPrefs();
 
             // Take persistent permission
             appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -79,7 +79,7 @@ public class StopwatchSettingsFragment extends BaseSettingsScreenFragment
                 ThemeUtils.removeFontFromCache(oldFontPath);
 
                 // Copy the new font to the device's protected storage
-                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                 // Save the new path
                 if (copiedUri != null) {

@@ -71,6 +71,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.best.deskclock.DeskClock;
+import com.best.deskclock.DeskClockApplication;
 import com.best.deskclock.R;
 import com.best.deskclock.data.DataModel;
 import com.best.deskclock.data.SettingsDAO;
@@ -91,7 +92,6 @@ import com.best.deskclock.utils.DeviceUtils;
 import com.best.deskclock.utils.FileUtils;
 import com.best.deskclock.utils.InsetsUtils;
 import com.best.deskclock.utils.NotificationUtils;
-import com.best.deskclock.utils.SdkUtils;
 import com.best.deskclock.utils.SearchUtils;
 import com.best.deskclock.utils.ThemeUtils;
 import com.best.deskclock.utils.Utils;
@@ -100,7 +100,6 @@ import com.google.android.material.color.MaterialColors;
 
 import java.text.Collator;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -187,14 +186,13 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (SdkUtils.isAtLeastAndroid7()) {
-            getPreferenceManager().setStorageDeviceProtected();
-        }
 
+        getPreferenceManager().setStorageDeviceProtected();
+
+        mPrefs = getDefaultSharedPreferences();
         mDataModel = DataModel.getDataModel();
         mUiDataModel = UiDataModel.getUiDataModel();
         mLocale = Utils.getLocaleFromContext(requireContext());
-        mPrefs = getDefaultSharedPreferences(requireContext());
         mDisplayMetrics = getResources().getDisplayMetrics();
         String fontPath = SettingsDAO.getGeneralFont(mPrefs);
         mGeneralTypeface = ThemeUtils.loadFont(fontPath);
@@ -1040,7 +1038,7 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
         FragmentTransaction fragmentTransaction =
             requireActivity().getSupportFragmentManager().beginTransaction();
 
-        if (ThemeUtils.areSystemAnimationsDisabled(requireContext())) {
+        if (ThemeUtils.areSystemAnimationsDisabled()) {
             fragmentTransaction.setTransition(FragmentTransaction.TRANSIT_NONE);
         } else if (mIsFadeTransitionEnabled) {
             fragmentTransaction.setCustomAnimations(
@@ -1075,9 +1073,12 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
             clearSearchFocus();
         }
 
+        final Intent selectFileIntent = FileUtils.selectFileIntent(isFontFile);
+
         if (fontPath == null) {
             mKeepSearchOpenOnPause = true;
-            FileUtils.selectFile(requireContext(), launcher, isFontFile, mIsFadeTransitionEnabled);
+
+            launcher.launch(selectFileIntent, ThemeUtils.getFadeActivityOptions(requireContext(), mIsFadeTransitionEnabled));
         } else {
             mPendingFilePrefKey = prefKey;
             mPendingFilePath = fontPath;
@@ -1098,7 +1099,7 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
                 (d, w) -> {
                     mPendingFilePrefKey = null;
                     mKeepSearchOpenOnPause = true;
-                    FileUtils.selectFile(requireContext(), launcher, isFontFile, mIsFadeTransitionEnabled);
+                    launcher.launch(selectFileIntent, ThemeUtils.getFadeActivityOptions(requireContext(), mIsFadeTransitionEnabled));
                 },
                 null,
                 null,
@@ -1118,7 +1119,6 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
                         onPreferenceDeleted.onDeleted();
                     }
 
-                    final Context appContext = requireContext().getApplicationContext();
                     final int style = getAccentStyle();
                     final Typeface toastFont;
 
@@ -1128,7 +1128,7 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
                         toastFont = getGeneralTypeface();
                     }
 
-                    FileUtils.deleteCustomFile(appContext, style, toastFont, fontPath, isFontFile);
+                    FileUtils.deleteCustomFile(style, toastFont, fontPath, isFontFile);
                 },
                 (alertDialog -> alertDialog.setOnDismissListener(d -> {
                     mPendingFilePrefKey = null;
@@ -1147,7 +1147,9 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
     /**
      * @return a dialog to be displayed after a restore or reset.
      */
-    protected AlertDialog restartAppDialog(@NonNull Context appContext, boolean isResettingApp) {
+    protected AlertDialog restartAppDialog(boolean isResettingApp) {
+        final Context appContext = DeskClockApplication.getAppContext();
+
         final AlertDialog dialog = CustomDialog.create(
             requireActivity(),
             null,
@@ -1157,7 +1159,7 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
             null,
             getString(android.R.string.ok),
             (d, w) -> {
-                NotificationUtils.clearAllNotifications(appContext);
+                NotificationUtils.clearAllNotifications();
 
                 Utils.applyAppLanguage(SettingsDAO.getLanguageCode(mPrefs), isResettingApp);
 
@@ -1192,8 +1194,8 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
         boolean isAlarmOrTimerFeatures = KEY_ALARM_FEATURES_TO_DISPLAY.equals(key) || KEY_TIMER_FEATURES_TO_DISPLAY.equals(key);
 
         if (isAlarmOrTimerFeatures) {
-            boolean hasFlash = DeviceUtils.hasBackFlash(requireContext());
-            boolean hasVibrator = DeviceUtils.hasVibrator(requireContext());
+            boolean hasFlash = DeviceUtils.hasBackFlash();
+            boolean hasVibrator = DeviceUtils.hasVibrator();
 
             if (!hasFlash || !hasVibrator) {
                 CharSequence[] currentEntries = multiSelectListPreference.getEntries();
@@ -1251,7 +1253,7 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
             final Collator collator = Collator.getInstance();
             collator.setStrength(Collator.PRIMARY);
 
-            Collections.sort(entryValuePairs, (pair1, pair2) ->
+            entryValuePairs.sort((pair1, pair2) ->
                 collator.compare(pair1.entry().toString(), pair2.entry().toString()));
 
             CharSequence[] sortedEntries = new CharSequence[entries.length];
@@ -1267,16 +1269,16 @@ public abstract class BaseSettingsScreenFragment extends PreferenceFragmentCompa
         }
     }
 
+    protected final SharedPreferences getPrefs() {
+        return mPrefs;
+    }
+
     protected final DataModel getDataModel() {
         return mDataModel;
     }
 
     protected final UiDataModel getUiDataModel() {
         return mUiDataModel;
-    }
-
-    protected final SharedPreferences getPrefs() {
-        return mPrefs;
     }
 
     protected final Typeface getGeneralTypeface() {

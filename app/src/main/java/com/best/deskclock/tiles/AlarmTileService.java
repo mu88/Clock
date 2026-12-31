@@ -12,12 +12,10 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 import com.best.deskclock.DeskClock;
 import com.best.deskclock.R;
@@ -28,7 +26,6 @@ import com.best.deskclock.uidata.UiDataModel;
 import com.best.deskclock.utils.AlarmUtils;
 import com.best.deskclock.utils.SdkUtils;
 
-@RequiresApi(api = Build.VERSION_CODES.N)
 public class AlarmTileService extends TileService {
 
     @Override
@@ -75,7 +72,7 @@ public class AlarmTileService extends TileService {
         }
 
         Context appContext = getApplicationContext();
-        SharedPreferences prefs = getDefaultSharedPreferences(appContext);
+        SharedPreferences prefs = getDefaultSharedPreferences();
 
         AppExecutors.getDiskIO().execute(() -> {
             if (!SettingsDAO.isAlarmTabVisible(prefs)) {
@@ -91,9 +88,9 @@ public class AlarmTileService extends TileService {
                 return;
             }
 
-            final AlarmInstance nextAlarm = AlarmInstance.getNextFiringAlarm(appContext);
+            final AlarmInstance nextAlarm = AlarmInstance.getNextFiringAlarm();
 
-            final String nextAlarmText = nextAlarm != null ? AlarmUtils.getNextAlarm(appContext) : null;
+            final String nextAlarmText = nextAlarm != null ? AlarmUtils.getNextAlarm() : null;
 
             AppExecutors.getMainThread().post(() -> {
                 if (nextAlarm == null) {

@@ -143,9 +143,9 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
             }
 
             final Context appContext = requireContext().getApplicationContext();
+            final SharedPreferences prefs = getPrefs();
             final int style = getAccentStyle();
             final Typeface font = getGeneralTypeface();
-            final SharedPreferences prefs = getPrefs();
 
             // Take persistent permission
             appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -161,7 +161,7 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
                 ThemeUtils.removeFontFromCache(oldFontPath);
 
                 // Copy the new font to the device's protected storage
-                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                 // Save the new path
                 if (copiedUri != null) {
@@ -197,11 +197,10 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        final Context appContext = requireContext().getApplicationContext();
-        SensorManager sensorManager = appContext.getSystemService(SensorManager.class);
+        SensorManager sensorManager = requireContext().getApplicationContext().getSystemService(SensorManager.class);
 
-        mHasVibrator = DeviceUtils.hasVibrator(appContext);
-        mHasBackFlash = DeviceUtils.hasBackFlash(appContext);
+        mHasVibrator = DeviceUtils.hasVibrator();
+        mHasBackFlash = DeviceUtils.hasBackFlash();
         mHasAccelerometer = sensorManager != null && sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
         mHasProximitySensor = sensorManager != null && sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY) != null;
 
@@ -600,11 +599,6 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
 
     @Override
     public boolean onPreferenceClick(@NonNull Preference pref) {
-        final Context context = getActivity();
-        if (context == null) {
-            return false;
-        }
-
         switch (pref.getKey()) {
             case KEY_TIMER_DISPLAY_CUSTOMIZATION -> animateAndShowFragment(new TimerDisplayCustomizationFragment());
 
@@ -612,7 +606,7 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
                 SettingsDAO.getTimerDurationFont(getPrefs()), KEY_TIMER_DURATION_FONT, true, false, null);
 
             case KEY_TIMER_RINGTONE -> {
-                final Intent ringtonePickerIntent = RingtonePickerActivity.createTimerRingtonePickerIntentForSettings(requireContext());
+                final Intent ringtonePickerIntent = RingtonePickerActivity.createTimerRingtonePickerIntentForSettings();
                 ThemeUtils.startActivityWithFadeTransition(requireContext(), ringtonePickerIntent, isFadeTransitionEnabled());
             }
         }
@@ -700,7 +694,7 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
         }
 
         mHasExternalAudioDeviceConnected = RingtoneUtils.hasExternalAudioDeviceConnected(
-            requireContext(), SettingsDAO.isAutoRoutingToExternalAudioDevice(getPrefs())
+            SettingsDAO.isAutoRoutingToExternalAudioDevice(getPrefs())
         );
 
         if (mHasExternalAudioDeviceConnected) {
@@ -1108,7 +1102,7 @@ public class TimerSettingsFragment extends BaseSettingsScreenFragment
 
     private void updateRingtonePreferences() {
         mTimerRingtonePref.setSummary(getDataModel().getTimerRingtoneTitle());
-        mTimerRingtonePref.setIntent(RingtonePickerActivity.createTimerRingtonePickerIntentForSettings(requireContext()));
+        mTimerRingtonePref.setIntent(RingtonePickerActivity.createTimerRingtonePickerIntentForSettings());
     }
 
     /**

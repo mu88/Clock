@@ -111,9 +111,9 @@ public final class ScreensaverSettingsActivity extends CollapsingToolbarBaseActi
                 }
 
                 final Context appContext = requireContext().getApplicationContext();
+                final SharedPreferences prefs = getPrefs();
                 final int style = getAccentStyle();
                 final Typeface font = getGeneralTypeface();
-                final SharedPreferences prefs = getPrefs();
 
                 // Take persistent permission
                 appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -129,7 +129,7 @@ public final class ScreensaverSettingsActivity extends CollapsingToolbarBaseActi
                     ThemeUtils.removeFontFromCache(oldFontPath);
 
                     // Copy the new font to the device's protected storage
-                    Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                    Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                     // Save the new path
                     if (copiedUri != null) {
@@ -173,9 +173,9 @@ public final class ScreensaverSettingsActivity extends CollapsingToolbarBaseActi
                 }
 
                 final Context appContext = requireContext().getApplicationContext();
+                final SharedPreferences prefs = getPrefs();
                 final int style = getAccentStyle();
                 final Typeface font = getGeneralTypeface();
-                final SharedPreferences prefs = getPrefs();
 
                 // Take persistent permission
                 appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -188,7 +188,7 @@ public final class ScreensaverSettingsActivity extends CollapsingToolbarBaseActi
                     FileUtils.clearFile(oldImagePath);
 
                     // Copy the new image to the device's protected storage
-                    Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                    Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                     AppExecutors.getMainThread().post(() -> {
                         if (!isAdded()

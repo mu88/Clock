@@ -142,7 +142,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
             : itemHolder.getAlarmInstance();
 
         bindExpressiveCardBackground();
-        bindAlarmLabel(mContext, alarm);
+        bindAlarmLabel(alarm);
         bindClock(alarm, alarmInstance);
         bindSyncIcon(alarm);
         bindGlobeIcon(alarm);
@@ -193,7 +193,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         }
     }
 
-    private void bindAlarmLabel(@NonNull Context context, @NonNull Alarm alarm) {
+    private void bindAlarmLabel(@NonNull Alarm alarm) {
         if (alarm.label == null || alarm.label.isEmpty()) {
             mBinding.alarmLabel.setVisibility(GONE);
             return;
@@ -204,7 +204,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         mBinding.alarmLabel.setTypeface(typeface);
         mBinding.alarmLabel.setText(alarm.label);
         mBinding.alarmLabel.setVisibility(VISIBLE);
-        mBinding.alarmLabel.setContentDescription(context.getString(R.string.label_description) + " " + alarm.label);
+        mBinding.alarmLabel.setContentDescription(mContext.getString(R.string.label_description) + " " + alarm.label);
     }
 
     private void bindOnOffSwitch(@NonNull Alarm alarm) {
@@ -296,7 +296,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         if (recentlySnoozedInstance != null && !isRecentlyDismissed) {
             mBinding.daysOfWeek.setTypeface(mAdapter.getFonts().bold());
             mBinding.daysOfWeek.setText(mContext.getString(R.string.alarm_alert_snooze_until,
-                AlarmUtils.getFormattedTime(mContext, recentlySnoozedInstance.getAlarmTime())));
+                AlarmUtils.getFormattedTime(recentlySnoozedInstance.getAlarmTime())));
 
         // Optimistic Dismiss
         } else if (isRecentlyDismissed) {
@@ -320,7 +320,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
             && alarm.instanceState == AlarmInstance.SNOOZE_STATE) {
             mBinding.daysOfWeek.setTypeface(mAdapter.getFonts().bold());
             mBinding.daysOfWeek.setText(mContext.getString(R.string.alarm_alert_snooze_until,
-                AlarmUtils.getFormattedTime(mContext, alarmInstance.getAlarmTime())));
+                AlarmUtils.getFormattedTime(alarmInstance.getAlarmTime())));
         } else if (alarmInstance != null && alarm.daysOfWeek.isRepeating()) {
             setRepeatingDaysDescription(alarm, alarmInstance);
         } else if (alarm.isSpecifiedDate()) {
@@ -432,7 +432,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         CharSequence styledDaysText;
 
         if (isPauseEffectivelyActive(alarm, alarmInstance)) {
-            String dateRangeStr = AlarmUtils.formatPauseDateRange(mContext, alarm.pauseStartDate, alarm.pauseEndDate);
+            String dateRangeStr = AlarmUtils.formatPauseDateRange(alarm.pauseStartDate, alarm.pauseEndDate);
             String pauseText = mContext.getString(R.string.pause_alarm_range, dateRangeStr);
 
             styledDaysText = pauseText;
@@ -491,7 +491,7 @@ public class AlarmItemViewHolder extends RecyclerView.ViewHolder {
         } else if (alarm.isDateInThePast()) {
             setDaysOfWeekText(getTodayOrTomorrowBasedOnTime(alarm, mLocalCalendar));
         } else {
-            setDaysOfWeekText(mContext.getString(R.string.alarm_scheduled_for, AlarmUtils.formatAlarmDate(mContext, alarm)));
+            setDaysOfWeekText(mContext.getString(R.string.alarm_scheduled_for, AlarmUtils.formatAlarmDate(alarm)));
         }
     }
 

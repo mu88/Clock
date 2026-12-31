@@ -8,7 +8,6 @@ import static com.best.deskclock.settings.PreferencesDefaultValues.DEFAULT_ALARM
 import static com.best.deskclock.settings.PreferencesDefaultValues.VISIBLE_BACKGROUND_IMAGE;
 import static com.best.deskclock.settings.PreferencesKeys.*;
 
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -96,9 +95,9 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
             }
 
             final Context appContext = requireContext().getApplicationContext();
+            final SharedPreferences prefs = getPrefs();
             final int style = getAccentStyle();
             final Typeface font = getGeneralTypeface();
-            final SharedPreferences prefs = getPrefs();
 
             // Take persistent permission
             appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -111,7 +110,7 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
                 FileUtils.clearFile(oldImagePath);
 
                 // Copy the new image to the device's protected storage
-                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                 // Save the new path
                 if (copiedUri != null) {
@@ -151,8 +150,7 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mAlarmUpdateHandler = new AlarmUpdateHandler(
-            requireContext(), getPrefs(), getGeneralTypeface(), null, null, isVibrationsEnabled());
+        mAlarmUpdateHandler = new AlarmUpdateHandler(getPrefs(), getGeneralTypeface(), null, null, isVibrationsEnabled());
 
         addPreferencesFromResource(R.xml.settings_alarm_display);
 
@@ -367,10 +365,8 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
             return;
         }
 
-        final Context appContext = requireContext().getApplicationContext();
-
         AppExecutors.getDiskIO().execute(() -> {
-            final CustomizationState state = getAlarmCustomizationsState(appContext, prefs);
+            final CustomizationState state = getAlarmCustomizationsState(prefs);
             final boolean finalHasSpecificImages = state.hasSpecificImages;
 
             AppExecutors.getMainThread().post(() -> {
@@ -394,11 +390,8 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
 
             invalidatePreferencesVisibility();
 
-            final Context appContext = requireContext().getApplicationContext();
-            final ContentResolver cr = appContext.getContentResolver();
-
             AppExecutors.getDiskIO().execute(() -> {
-                List<Alarm> currentAlarms = Alarm.getAlarms(cr, null);
+                List<Alarm> currentAlarms = Alarm.getAlarms(null);
 
                 for (Alarm alarm : currentAlarms) {
                     if (!TextUtils.isEmpty(alarm.backgroundImage)
@@ -418,11 +411,11 @@ public class AlarmDisplayCustomizationFragment extends BaseSettingsScreenFragmen
      * Checks which specific customizations are applied to the alarms background images and the blur intensity.
      */
     @NonNull
-    private CustomizationState getAlarmCustomizationsState(@NonNull Context context, @NonNull SharedPreferences prefs) {
+    private CustomizationState getAlarmCustomizationsState(@NonNull SharedPreferences prefs) {
         CustomizationState state = new CustomizationState();
 
         try {
-            List<Alarm> currentAlarms = Alarm.getAlarms(context.getContentResolver(), null);
+            List<Alarm> currentAlarms = Alarm.getAlarms(null);
             int globalBlur = SettingsDAO.getAlarmBlurIntensity(prefs);
 
             for (Alarm alarm : currentAlarms) {

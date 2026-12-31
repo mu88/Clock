@@ -2,7 +2,6 @@
 
 package com.best.deskclock.utils;
 
-import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -12,6 +11,8 @@ import android.os.Vibrator;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+
+import com.best.deskclock.DeskClockApplication;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -31,24 +32,16 @@ public class DeviceUtils {
     /**
      * Checks whether the current user is unlocked on the device.
      *
-     * <p>This method returns {@code true} if the device is running Android 7.0 (API level 24)
-     * or higher and the user has completed the unlock process (e.g., after device boot).</p>
+     * <p>This method returns {@code true} if the user has completed the unlock process (e.g., after device boot).</p>
      *
      * <p>Accessing certain data or services before the user is unlocked may cause
      * security exceptions or return null results, so this check is useful when working with
      * file-based encryption or user-specific resources.</p>
      *
-     * @param context The context used to retrieve the {@link UserManager} system service.
-     * @return {@code true} if the user is unlocked and the SDK version is at least Android 7.0;
-     * {@code false} otherwise.
+     * @return {@code true} if the user is unlocked; {@code false} otherwise.
      */
-    public static boolean isUserUnlocked(@NonNull Context context) {
-        // Direct Boot doesn't exist before Android 7
-        if (!SdkUtils.isAtLeastAndroid7()) {
-            return true;
-        }
-
-        UserManager userManager = context.getApplicationContext().getSystemService(UserManager.class);
+    public static boolean isUserUnlocked() {
+        UserManager userManager = DeskClockApplication.getAppContext().getSystemService(UserManager.class);
         // Can't determine, assume unlocked
         if (userManager == null) {
             return true;
@@ -121,16 +114,16 @@ public class DeviceUtils {
     /**
      * @return {@code true} if a vibrator is available on the device. {@code false} otherwise.
      */
-    public static boolean hasVibrator(@NonNull Context context) {
-        Vibrator vibrator = context.getApplicationContext().getSystemService(Vibrator.class);
+    public static boolean hasVibrator() {
+        Vibrator vibrator = DeskClockApplication.getAppContext().getSystemService(Vibrator.class);
         return vibrator != null && vibrator.hasVibrator();
     }
 
     /**
      * @return {@code true} if the device has a back flash. {@code false} otherwise.
      */
-    public static boolean hasBackFlash(@NonNull Context context) {
-        CameraManager cameraManager = context.getApplicationContext().getSystemService(CameraManager.class);
+    public static boolean hasBackFlash() {
+        CameraManager cameraManager = DeskClockApplication.getAppContext().getSystemService(CameraManager.class);
         try {
             for (String cameraId : cameraManager.getCameraIdList()) {
                 CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);

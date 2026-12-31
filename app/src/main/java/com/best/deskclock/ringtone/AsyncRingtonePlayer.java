@@ -4,7 +4,6 @@ package com.best.deskclock.ringtone;
 
 import static com.best.deskclock.utils.RingtoneUtils.IN_CALL_VOLUME;
 
-import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -15,6 +14,7 @@ import android.net.Uri;
 
 import androidx.annotation.NonNull;
 
+import com.best.deskclock.DeskClockApplication;
 import com.best.deskclock.utils.LogUtils;
 import com.best.deskclock.utils.RingtoneUtils;
 import com.best.deskclock.utils.SdkUtils;
@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit;
  *     <li>Runs all playback logic (including crescendo volume changes) on a background thread.</li>
  *     <li>Supports in-call playback mode with reduced volume to avoid disturbing phone calls.</li>
  *     <li>Handles playback failures gracefully by falling back to a built-in ringtone via
- *     {@link RingtoneUtils#getResourceUri(Context, int)}.</li>
+ *     {@link RingtoneUtils#getResourceUri(int)}.</li>
  *     <li>Supports optional crescendo playback by progressively increasing the volume over a defined duration.</li>
  * </ul>
  *
@@ -52,8 +52,6 @@ import java.util.concurrent.TimeUnit;
 public final class AsyncRingtonePlayer {
 
     private static final LogUtils.Logger LOGGER = new LogUtils.Logger("AsyncRingtonePlayer");
-
-    private final Context mContext;
 
     /**
      * The executor used to schedule and execute tasks asynchronously in a single thread.
@@ -67,9 +65,7 @@ public final class AsyncRingtonePlayer {
 
     private MediaPlayerPlaybackDelegate mPlaybackDelegate;
 
-    public AsyncRingtonePlayer(@NonNull Context context) {
-        // Use a DirectBoot compatible context if supported
-        mContext = Utils.getSafeStorageContext(context);
+    public AsyncRingtonePlayer() {
     }
 
     /**
@@ -83,7 +79,7 @@ public final class AsyncRingtonePlayer {
     public void play(@NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
         LOGGER.d("Executing play");
         mExecutor.execute(() -> {
-            if (getPlaybackDelegate().play(mContext, ringtoneUri, crescendoDuration, shuffleCustomRingtones)) {
+            if (getPlaybackDelegate().play(ringtoneUri, crescendoDuration, shuffleCustomRingtones)) {
                 scheduleVolumeAdjustment();
             }
         });
@@ -162,17 +158,17 @@ public final class AsyncRingtonePlayer {
         private long mCrescendoStopTime = 0;
 
         @Override
-        public boolean play(@NonNull Context context, @NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
+        public boolean play(@NonNull Uri ringtoneUri, long crescendoDuration, boolean shuffleCustomRingtones) {
             mCrescendoDuration = crescendoDuration;
 
-            mAudioManager = context.getApplicationContext().getSystemService(AudioManager.class);
+            mAudioManager = DeskClockApplication.getAppContext().getSystemService(AudioManager.class);
             boolean inCall = RingtoneUtils.isInTelephoneCall(mAudioManager);
 
             if (inCall) {
-                ringtoneUri = RingtoneUtils.getInCallRingtoneUri(context);
+                ringtoneUri = RingtoneUtils.getInCallRingtoneUri();
             }
 
-            if (!prepareRingtone(context, ringtoneUri, shuffleCustomRingtones && !inCall)) {
+            if (!prepareRingtone(ringtoneUri, shuffleCustomRingtones && !inCall)) {
                 return false;
             }
 
@@ -191,10 +187,11 @@ public final class AsyncRingtonePlayer {
             return crescendoDuration > 0;
         }
 
-        private boolean prepareRingtone(@NonNull Context context, @NonNull Uri ringtoneUri, boolean shuffleCustomRingtones) {
+        private boolean prepareRingtone(@NonNull Uri ringtoneUri, boolean shuffleCustomRingtones) {
             Uri playbackUri = ringtoneUri;
             if (Objects.equals(RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI, playbackUri)) {
-                Uri actualDefault = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM);
+                Uri actualDefault = RingtoneManager.getActualDefaultRingtoneUri(
+                    DeskClockApplication.getProtectedStorageContext(), RingtoneManager.TYPE_ALARM);
                 if (actualDefault != null) {
                     playbackUri = actualDefault;
                 }
@@ -203,10 +200,9 @@ public final class AsyncRingtonePlayer {
             LOGGER.d("AsyncRingtonePlayer - Playing ringtone URI: " + playbackUri);
 
             mMediaPlayer = RingtoneUtils.createPreparedMediaPlayer(
-                context,
                 playbackUri,
                 RingtoneUtils.DEFAULT_ALARM_RINGTONE_URI,
-                RingtoneUtils.getFallbackRingtoneUri(context)
+                RingtoneUtils.getFallbackRingtoneUri()
             );
 
             if (mMediaPlayer == null) {
@@ -221,13 +217,13 @@ public final class AsyncRingtonePlayer {
                     LOGGER.e("MediaPlayer playback error: " + what + ", " + extra);
                     return true;
                 });
-                mMediaPlayer.setOnCompletionListener(player -> onTrackCompleted(context, player, ringtoneUri));
+                mMediaPlayer.setOnCompletionListener(player -> onTrackCompleted(player, ringtoneUri));
             }
 
             return true;
         }
 
-        private void onTrackCompleted(@NonNull Context context, @NonNull MediaPlayer player, @NonNull Uri previousUri) {
+        private void onTrackCompleted(@NonNull MediaPlayer player, @NonNull Uri previousUri) {
             // MediaPlayer delivers callbacks on the main looper when created on our executor.
             try {
                 mExecutor.execute(() -> {
@@ -238,7 +234,7 @@ public final class AsyncRingtonePlayer {
                     Uri nextUri = RingtoneUtils.getRandomCustomRingtoneUri(previousUri);
                     if (!nextUri.equals(previousUri)) {
                         releasePlayer();
-                        if (!prepareRingtone(context, nextUri, true)) {
+                        if (!prepareRingtone(nextUri, true)) {
                             return;
                         }
                     }

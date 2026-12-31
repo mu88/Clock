@@ -43,7 +43,6 @@ import com.best.deskclock.uicomponents.toast.CustomToast;
 import com.best.deskclock.utils.DeviceUtils;
 import com.best.deskclock.utils.FileUtils;
 import com.best.deskclock.utils.NotificationUtils;
-import com.best.deskclock.utils.SdkUtils;
 import com.best.deskclock.utils.ThemeUtils;
 import com.best.deskclock.utils.Utils;
 import com.best.deskclock.utils.WidgetUtils;
@@ -51,7 +50,6 @@ import com.best.deskclock.widgets.DigitalAppWidgetProvider;
 
 import java.text.Collator;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -99,9 +97,9 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
             }
 
             final Context appContext = requireContext().getApplicationContext();
+            final SharedPreferences prefs = getPrefs();
             final int style = getAccentStyle();
             final Typeface font = getGeneralTypeface();
-            final SharedPreferences prefs = getPrefs();
 
             // Take persistent permission
             appContext.getContentResolver().takePersistableUriPermission(sourceUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -117,7 +115,7 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
                 ThemeUtils.removeFontFromCache(oldFontPath);
 
                 // Copy the new font to the device's protected storage
-                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(appContext, sourceUri, safeTitle);
+                Uri copiedUri = FileUtils.copyFileToDeviceProtectedStorage(sourceUri, safeTitle);
 
                 // Save the new path
                 if (copiedUri != null) {
@@ -154,8 +152,7 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        final Context appContext = requireContext().getApplicationContext();
-        mHasVibrator = DeviceUtils.hasVibrator(appContext);
+        mHasVibrator = DeviceUtils.hasVibrator();
 
         addPreferencesFromResource(R.xml.settings_interface_customization);
 
@@ -196,15 +193,10 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
         restoreCustomFileDialogIfNeeded(KEY_GENERAL_FONT, mGeneralFontPref, fontPickerLauncher, null);
 
         if (isLanguageChanged) {
-            WidgetUtils.updateAllDigitalWidgets(requireContext());
+            WidgetUtils.updateAllDigitalWidgets();
             Controller.getController().updateShortcuts();
-            NotificationUtils.updateAlarmNotifications(
-                requireContext().getApplicationContext(),
-                SettingsDAO.getLanguageCode(getPrefs()),
-                SettingsDAO.getGlobalIntentId(getPrefs())
-            );
-            KeepAliveService.updateKeepAliveServiceNotification(
-                requireContext().getApplicationContext(), SettingsDAO.getLanguageCode(getPrefs()));
+            NotificationUtils.updateAlarmNotifications(SettingsDAO.getGlobalIntentId(getPrefs()));
+            KeepAliveService.updateKeepAliveServiceNotification();
             isLanguageChanged = false;
         }
     }
@@ -261,7 +253,7 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
                 // If the setting has changed (checked or unchecked) and the cities is displayed on the digital widget,
                 // refresh it.
                 if (wasClockVisible != isClockVisible && WidgetDAO.areWorldCitiesDisplayedOnDigitalWidget(getPrefs())) {
-                    WidgetUtils.scheduleWidgetUpdate(requireContext(), DigitalAppWidgetProvider.class);
+                    WidgetUtils.scheduleWidgetUpdate(DigitalAppWidgetProvider.class);
                 }
 
                 requireView().post(() -> {
@@ -269,11 +261,9 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
                     Controller.getController().updateShortcuts();
 
                     // Update the tiles
-                    if (SdkUtils.isAtLeastAndroid7()) {
-                        TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), AlarmTileService.class));
-                        TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), TimerTileService.class));
-                        TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), StopwatchTileService.class));
-                    }
+                    TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), AlarmTileService.class));
+                    TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), TimerTileService.class));
+                    TileService.requestListeningState(requireContext(), new ComponentName(requireContext(), StopwatchTileService.class));
                 });
             }
         }
@@ -471,7 +461,7 @@ public class InterfaceCustomizationFragment extends BaseSettingsScreenFragment
 
                 // Sort elements starting from second (index 1)
                 List<Pair> remainingPairs = entryValuePairs.subList(1, entryValuePairs.size());
-                Collections.sort(remainingPairs, (pair1, pair2) ->
+                remainingPairs.sort((pair1, pair2) ->
                     collator.compare(pair1.entry().toString(), pair2.entry().toString()));
 
                 CharSequence[] sortedEntries = new CharSequence[entries.length];

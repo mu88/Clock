@@ -13,7 +13,6 @@ import static com.best.deskclock.DeskClockApplication.getDefaultSharedPreference
 
 import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -52,9 +51,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
      * When running on N devices, we're interested in the boot completed event that is sent while
      * the user is still locked, so that we can schedule alarms.
      */
-    private static final String ACTION_BOOT_COMPLETED = SdkUtils.isAtLeastAndroid7()
-        ? Intent.ACTION_LOCKED_BOOT_COMPLETED
-        : Intent.ACTION_BOOT_COMPLETED;
+    private static final String ACTION_BOOT_COMPLETED = Intent.ACTION_LOCKED_BOOT_COMPLETED;
 
     /**
      * This receiver handles a variety of actions:
@@ -74,10 +71,10 @@ public class AlarmInitReceiver extends BroadcastReceiver {
         LogUtils.i("AlarmInitReceiver " + action);
 
         final Context appContext = context.getApplicationContext();
-        SharedPreferences prefs = getDefaultSharedPreferences(appContext);
+        SharedPreferences prefs = getDefaultSharedPreferences();
         DataModel dataModel = DataModel.getDataModel();
         final PendingResult result = goAsync();
-        final WakeLock wl = AlarmAlertWakeLock.createPartialWakeLock(appContext);
+        final WakeLock wl = AlarmAlertWakeLock.createPartialWakeLock();
         wl.acquire();
 
         // We need to increment the global id out of the async task to prevent race conditions
@@ -111,7 +108,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
             dataModel.updateAllNotifications();
 
             if (SdkUtils.isAtLeastAndroid8()) {
-                NotificationUtils.updateNotificationChannels(appContext);
+                NotificationUtils.updateNotificationChannels();
             }
         }
 
@@ -121,8 +118,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
             int alarmStatus = intent.getIntExtra(STATUS, 0);
 
             if (alarmTime != 0) {
-                ContentResolver cr = appContext.getContentResolver();
-                List<AlarmInstance> alarmInstances = AlarmInstance.getInstances(cr, null);
+                List<AlarmInstance> alarmInstances = AlarmInstance.getInstances(null);
                 AlarmInstance alarmInstance = null;
                 for (AlarmInstance instance : alarmInstances) {
                     if (instance.getAlarmTime().getTimeInMillis() == alarmTime) {
@@ -134,16 +130,16 @@ public class AlarmInitReceiver extends BroadcastReceiver {
                 if (alarmInstance != null) {
                     // Update alarm status if the alarm instance is not null
                     if (alarmStatus == DISMISS_STATUS) {
-                        AlarmStateManager.setDismissState(appContext, prefs, alarmInstance);
+                        AlarmStateManager.setDismissState(prefs, alarmInstance);
                     } else if (alarmStatus == SNOOZE_STATUS) {
                         long snoozeTime = intent.getLongExtra(SNOOZE_TIME, 0L);
                         if (snoozeTime > Utils.currentTimeMillis()) {
-                            AlarmNotifications.clearNotification(appContext, alarmInstance);
+                            AlarmNotifications.clearNotification(alarmInstance);
                             Calendar calendar = Calendar.getInstance(alarmInstance.getTimeZone());
                             calendar.setTimeInMillis(snoozeTime);
                             alarmInstance.setAlarmTime(calendar);
                             alarmInstance.mAlarmState = AlarmInstance.SNOOZE_STATE;
-                            alarmInstance.updateInstance(cr);
+                            alarmInstance.updateInstance();
                         }
                     }
                 }
@@ -153,7 +149,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
         AppExecutors.getDiskIO().execute(() -> {
             try {
                 // Update all the alarm instances
-                AlarmStateManager.fixAlarmInstances(appContext, prefs);
+                AlarmStateManager.fixAlarmInstances(prefs);
             } finally {
                 result.finish();
                 wl.release();
